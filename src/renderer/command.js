@@ -3,7 +3,7 @@ import { h, fuzzy, calc, dayName, time } from './util.js';
 import { state, act, call, inbox, toast } from './state.js';
 import { toUrl } from './services.js';
 
-export function createCommand({ nav, onQuery = () => {}, onDone = () => {} }) {
+export function createCommand({ go, onQuery = () => {}, onDone = () => {} }) {
   let results = [];
   let at = 0;
   let files = [];
@@ -18,12 +18,12 @@ export function createCommand({ nav, onQuery = () => {}, onDone = () => {} }) {
   const list = h('ul', { class: 'results', id, role: 'listbox', hidden: true });
 
   const actions = () => [
-    { title: 'Messages', run: () => nav('messages') },
-    { title: 'Day and calendar', run: () => nav('day') },
-    { title: 'Research', run: () => nav('research') },
-    { title: 'AI usage', run: () => nav('ai') },
-    { title: 'Settings', run: () => nav('settings') },
-    { title: 'All apps', run: () => nav('apps') },
+    { title: 'Messages', run: () => go('messages') },
+    { title: 'Day and calendar', run: () => go('day') },
+    { title: 'Research', run: () => go('research') },
+    { title: 'AI usage', run: () => go('ai') },
+    { title: 'Settings', run: () => go('mac') },
+    { title: 'All apps', run: () => go('apps') },
     { title: 'Turn screen off', run: () => act('screenOff') },
     { title: 'Sleep', run: () => act('sleep') },
     { title: state.system?.dark ? 'Use light mode' : 'Use dark mode', run: () => act('setDark', !state.system?.dark).then(() => call('refresh', 'system')) },
@@ -38,16 +38,16 @@ export function createCommand({ nav, onQuery = () => {}, onDone = () => {} }) {
     const apps = new Map([...(state.running || []), ...(state.installed || [])].map((a) => [a.path, a]));
     for (const a of apps.values()) add(fuzzy(q, a.name) && fuzzy(q, a.name) + (open.has(a.path) ? 8 : 4), { title: a.name, kind: open.has(a.path) ? 'Open app' : 'App', icon: a.icon, run: () => act('openApp', a.path) });
     for (const a of actions()) add(fuzzy(q, a.title), a);
-    for (const m of inbox()) add(Math.max(fuzzy(q, m.from), fuzzy(q, m.subject || m.text) - 8), { title: m.from, note: m.subject || m.text, kind: m.kind === 'mail' ? 'Email' : 'Message', run: () => nav('messages', m.id) });
-    for (const e of state.calendar || []) add(fuzzy(q, e.title) - 2, { title: e.title, note: `${dayName(e.start)}, ${time(e.start)}`, kind: 'Event', run: () => nav('day', e.id) });
-    for (const t of state.topics) add(fuzzy(q, t.title) - 1, { title: t.title, kind: 'Research', run: () => nav('research', t.id) });
+    for (const m of inbox()) add(Math.max(fuzzy(q, m.from), fuzzy(q, m.subject || m.text) - 8), { title: m.from, note: m.subject || m.text, kind: m.kind === 'mail' ? 'Email' : 'Message', run: () => go('messages', m.id) });
+    for (const e of state.calendar || []) add(fuzzy(q, e.title) - 2, { title: e.title, note: `${dayName(e.start)}, ${time(e.start)}`, kind: 'Event', run: () => go('day', e.id) });
+    for (const t of state.topics) add(fuzzy(q, t.title) - 1, { title: t.title, kind: 'Research', run: () => go('research', t.id) });
     for (const f of files) add(45, { title: f.name, note: f.folder, kind: 'File', run: () => act('openFile', f.path) });
     out.sort((a, b) => b.score - a.score);
     const top = out.slice(0, 6);
 
     const url = toUrl(q, state.settings.searchEngine);
     const isUrl = !/[?&]q=/.test(url) || /^https?:/i.test(q);
-    const web = { title: isUrl ? q : `Search the web for “${q}”`, kind: isUrl ? 'Open page' : 'Web', run: () => nav('research', { query: q }) };
+    const web = { title: isUrl ? q : `Search the web for “${q}”`, kind: isUrl ? 'Open page' : 'Web', run: () => go('research', { query: q }) };
     // Go straight to the web unless something here is clearly what was meant.
     if (isUrl || !top.length || top[0].score < 60) top.unshift(web);
     else top.push(web);

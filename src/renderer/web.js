@@ -2,8 +2,8 @@
 import { h } from './util.js';
 import { canEmbed } from './state.js';
 
-export function page({ url, partition, ontitle, onurl }) {
-  if (!canEmbed) return h('div', { class: 'web stand-in' }, h('p', {}, url), h('small', {}, 'Live web pages open here in the Mac app.'));
+export function page({ url, name = url, partition, ontitle, onurl }) {
+  if (!canEmbed) return h('div', { class: 'web stand-in' }, h('p', {}, name), h('small', {}, 'Live web pages open here in the Mac app.'));
   const el = document.createElement('webview');
   el.className = 'web';
   el.setAttribute('partition', partition);

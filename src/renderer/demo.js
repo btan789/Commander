@@ -54,7 +54,7 @@ const topics = [
   { id: 't2', title: 'Restoring an old telescope', notes: 'Mirror can be re-silvered at home.\n', tabs: [{ url: 'https://en.wikipedia.org/wiki/Newtonian_telescope', title: 'Newtonian telescope' }], updated: now - 50 * HR },
 ];
 
-const settings = { setupDone: true, place: { name: 'Stockholm', region: 'Sweden', lat: 59.3, lon: 18.1 }, units: 'celsius', mail: true, messages: true, calendar: true, services: [], searchEngine: 'google', assistant: 'claude', hotkey: 'Alt+Space', takeover: false, openAtLogin: false };
+const settings = { setupDone: true, place: { name: 'Stockholm', region: 'Sweden', lat: 59.3, lon: 18.1 }, units: 'celsius', mail: true, messages: true, calendar: true, services: ['slack', 'teams'], searchEngine: 'google', assistant: 'claude', hotkey: 'Alt+Space', takeover: false, openAtLogin: false };
 const system = { battery: { percent: 82, charging: false }, volume: { level: 40, muted: false }, wifi: true, dark: true };
 
 export function demoBridge() {
@@ -70,7 +70,8 @@ export function demoBridge() {
     settings: async (p) => Object.assign(settings, p),
     topics: quiet,
     findPlace: async (name) => [{ name, region: 'Sample result', lat: 0, lon: 0 }],
-    readMail: async (ref) => { const m = mail.find((x) => x.ref === ref); m.unread = false; push('mail', mail); return m.body; },
+    readMail: async (ref) => mail.find((x) => x.ref === ref).body,
+    markRead: async (ref) => { mail.find((x) => x.ref === ref).unread = false; push('mail', mail); },
     replyMail: async () => { throw new Error('In the Mac app, this opens a reply in Mail.'); },
     readThread: async (ref) => { const t = texts.find((x) => x.ref === ref); if (t.unread) { t.unread = false; push('messages', texts); } return structuredClone(t.thread); },
     sendMessage: async (guid, text) => { const t = texts.find((x) => x.guid === guid); t.thread.push({ id: t.thread.length, mine: true, text, from: '', ts: Date.now() }); t.text = `You: ${text}`; t.ts = Date.now(); push('messages', texts); },

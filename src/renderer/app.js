@@ -1,276 +1,381 @@
-import { h, fill, time, until, compact, modelName, weatherLine, heat, ago, fuzzy } from './util.js';
-import { state, watch, changed, call, act, onEvent, inbox, eventsOn, isDemo } from './state.js';
-import { createSky, dayAngle } from './sky.js';
+import { h, fill, time, until, weatherLine, compact, modelName } from './util.js';
+import { state, watch, changed, call, act, onEvent, eventsOn, isDemo } from './state.js';
+import { createSky, dayAngle, minuteOf, still } from './sky.js';
+import { geometry, homeSpot, spot, offset, clampTo, indexAt, wraps } from './orbit.js';
 import { createCommand } from './command.js';
-import { createComms } from './comms.js';
-import { createDay } from './day.js';
-import { createAi } from './ai.js';
-import { createResearch } from './research.js';
-import { createSetup } from './setup.js';
-import { disc } from './shared.js';
+import { createMessages } from './systems/messages.js';
+import { disc, brightness } from './shared.js';
 
-const chart = document.getElementById('chart');
-const viewsEl = document.getElementById('views');
-const overlay = document.getElementById('overlay');
-const sky = createSky(document.getElementById('sky'), chart);
+const $ = (id) => document.getElementById(id);
+const sky = createSky($('sky'));
+const homeEl = $('home'), innerEl = $('inner'), overlay = $('overlay');
+let g = geometry(innerWidth, innerHeight);
 
-/* ---------- moving around ---------- */
+/* ---------- the systems, clockwise from the top ---------- */
 
-let where = 'home';
-const views = { messages: createComms(nav), day: createDay(nav), research: createResearch(), ai: createAi(), settings: createSetup(nav) };
-const ORDER = ['home', 'messages', 'day', 'research', 'ai'];
+const soon = (id, title, glance) => ({ id, title, glance, items: () => [], centre: () => h('div', { class: 'blank' }, h('h2', {}, title), h('p', {}, 'This one is next.')), open() {} });
+const systems = [
+  createMessages({ go }),
+  soon('day', 'Day', () => {
+    const now = Date.now(), list = eventsOn().filter((e) => !e.allDay && e.end > now);
+    const next = list.find((e) => e.start > now);
+    return { note: next ? `${list.length} left today` : state.calendar ? 'Nothing left today' : state.settings.calendar ? '' : 'Connect your calendar', moons: list.slice(0, 7).map((e) => ({ key: `day:${e.id}`, item: e.id, label: `${e.title}, ${time(e.start)}`, r: 4, v: 230 })) };
+  }),
+  soon('research', 'Research', () => {
+    const t = [...state.topics].sort((a, b) => b.updated - a.updated);
+    return { note: t.length ? `${t.length} ${t.length === 1 ? 'topic' : 'topics'}` : 'Search the web to start', moons: t.slice(0, 7).map((x) => ({ key: x.id, label: x.title, r: 4, v: brightness(x.updated) })) };
+  }),
+  soon('apps', 'Apps', () => ({ note: state.running ? `${state.running.length} open` : '', moons: (state.running || []).slice(0, 7).map((a) => ({ key: `app:${a.path}`, label: a.name, icon: a, run: () => act('openApp', a.path) })) })),
+  soon('mac', 'Mac', () => {
+    const s = state.system;
+    return { note: s?.battery ? `Battery ${s.battery.percent}%` : 'Controls and settings', moons: s ? [s.volume && ['volume', `Volume ${s.volume.level}%`], s.wifi != null && ['wifi', s.wifi ? 'Wi-Fi on' : 'Wi-Fi off'], ['dark', s.dark ? 'Dark mode' : 'Light mode']].filter(Boolean).map(([k, label]) => ({ key: `mac:${k}`, label, r: 4, v: 190 })) : [] };
+  }),
+  soon('ai', 'AI usage', () => {
+    const a = state.ai, top = Math.max(1, ...(a?.models || []).map((m) => m.tokens));
+    return { note: a ? (a.today ? `${compact(a.today)} tokens today` : 'Nothing used today') : '', moons: (a?.models || []).slice(0, 5).map((m) => ({ key: `ai:${m.model}`, label: `${modelName(m.model)}, ${compact(m.tokens)} tokens`, r: 3 + 5 * Math.sqrt(m.tokens / top), v: 235 })) };
+  }),
+];
+const slotOf = (s) => systems.indexOf(s) + 1; // slot 0, the top, is home itself
 
-const tabs = h('nav', { class: 'top', 'aria-label': 'Views' });
-const stage = h('div', { class: 'stage' }, Object.entries(views).map(([k, v]) => { v.el.classList.add('view'); v.el.dataset.view = k; return v.el; }));
-viewsEl.append(tabs, stage);
+/* ---------- motion ---------- */
 
-function nav(to, arg) {
-  closeOverlay();
-  if (to === 'apps') return openApps();
-  const from = where;
-  where = to;
-  const home = to === 'home';
-  document.body.dataset.at = to;
-  viewsEl.inert = home;
-  chart.inert = !home;
-  if (from === 'home' && !home) sky.fly(anchor(to));
-  else if (home && from !== 'home') sky.fly(null);
-  for (const [k, v] of Object.entries(views)) { v.el.classList.toggle('on', k === to); v.el.inert = k !== to; }
-  drawTabs();
-  if (home) { ask.input.focus(); drawHome(); }
-  else {
-    views[to].render();
-    views[to].enter?.(arg, { fresh: from === 'home' });
-    if (!viewsEl.contains(document.activeElement)) tabs.querySelector('[aria-current]')?.focus();
+let here = null; // the open system, or null at home
+let turn = 0; // how far the home orbit has been turned
+let pos = 0; // which item is at the top of the open orbit
+let p = 0; // 0 home, 1 inside
+let q = 0; // 0 ring, 1 page
+let reveal = 0;
+let hot = null;
+let list = [];
+let landed = null; // key resting at the top
+let scene = { systems: [], events: [], links: [], weather: null };
+let door = { x: 0, y: 0 }; // where the open system sits on the home orbit
+
+const running = new Map();
+let frameId = 0;
+// Named animations; frames only run while something is moving.
+function animate(name, from, to, ms, set, done) {
+  if (still.matches || document.hidden || ms === 0) { running.delete(name); set(to); draw(); done?.(); return; }
+  running.set(name, { from, to, ms, set, done, t0: performance.now() });
+  if (!frameId) frameId = requestAnimationFrame(frame);
+}
+function frame(t) {
+  frameId = 0;
+  for (const [name, a] of [...running]) {
+    const k = Math.min(1, Math.max(0, (t - a.t0) / a.ms));
+    a.set(a.from + (a.to - a.from) * (1 - (1 - k) ** 3));
+    if (k === 1) { running.delete(name); a.done?.(); }
   }
+  draw();
+  if (running.size && !frameId) frameId = requestAnimationFrame(frame);
 }
 
-function drawTabs() {
-  const label = { home: 'Home' };
-  const count = inbox().filter((m) => m.unread).length;
-  fill(tabs, ORDER.map((k, i) => h('button', { 'data-key': `n-${k}`, 'aria-current': where === k ? 'page' : null, title: `Command ${i + 1}`, onclick: () => nav(k) }, label[k] || views[k].title, k === 'messages' && count ? h('em', {}, String(count)) : null)),
-    h('span', { class: 'gap' }),
-    h('button', { 'data-key': 'n-search', title: 'Command K', onclick: openSearch }, 'Search'),
-    statusButton());
+function draw() {
+  for (const s of scene.systems) Object.assign(s, homeSpot(g, slotOf(s.sys) - turn));
+  const z = 1 + p * 2.4;
+  const cam = { x: g.W / 2 + (door.x - g.W / 2) * p, y: g.H / 2 + (door.y - g.H / 2) * p, z };
+  const near = { x: g.W / 2 + (door.x - cam.x) * z, y: g.H / 2 + (door.y - cam.y) * z };
+  const iz = 0.16 + 0.84 * p;
+  const n = list.length;
+  const placed = list.map((it, i) => ({ ...it, off: offset(i, pos, n) })).filter((it) => Math.abs(it.off) < 5);
+  const homeA = Math.max(0, 1 - p * 1.8), innerA = Math.max(0, (p - 0.25) / 0.75);
+  sky.draw({ home: { scene: { ...scene, hot }, cam, alpha: homeA, reveal }, inner: { scene: { items: placed, n, q }, x: near.x, y: near.y, z: iz, alpha: innerA } });
+
+  homeEl.style.opacity = homeA;
+  homeEl.style.transform = `translate(${g.W / 2}px, ${g.H / 2}px) scale(${z}) translate(${-cam.x}px, ${-cam.y}px)`;
+  innerEl.style.opacity = innerA;
+  innerEl.style.transform = `translate(${near.x}px, ${near.y}px) scale(${iz}) translate(${-g.W / 2}px, ${-g.H / 2}px)`;
+  for (const s of scene.systems) s.el.style.translate = `${s.x}px ${s.y}px`;
+  if (p) placeItems(placed, n);
 }
 
-function anchor(to) {
-  const { cx, cy, R2 } = sky.geo;
-  return { messages: { x: cx - R2, y: cy }, day: { x: cx, y: cy }, ai: { x: cx + R2 * 0.95, y: cy - R2 * 0.35 }, research: { x: cx + R2 * 0.95, y: cy + R2 * 0.35 }, settings: { x: cx, y: cy - R2 } }[to];
-}
+/* ---------- home ---------- */
 
-/* ---------- home: one orbit ---------- */
-
-const clock = h('div', { class: 'clock' });
-const date = h('div', { class: 'date' });
-const air = h('button', { class: 'line', onclick: () => nav(state.settings.place ? 'day' : 'settings') });
-const next = h('button', { class: 'line next', onclick: () => nav('day') });
-const ask = createCommand({ nav, onQuery: (q) => { document.body.classList.toggle('asking', !!q); sky.quiet(q ? 0.7 : 0); } });
+const clock = h('div', { class: 'clock' }), date = h('div', { class: 'date' }), air = h('p', { class: 'air' }), next = h('p', { class: 'next' });
+const ask = createCommand({ go, onQuery: (v) => homeEl.classList.toggle('asking', !!v) });
 const core = h('div', { class: 'core' }, date, clock, air, h('div', { class: 'askbox' }, ask.input, ask.list), next);
 const bodies = h('div', { class: 'bodies' });
-chart.append(core, bodies);
+homeEl.append(core, bodies);
 
-let hovered = null;
+const labels = new Map();
 function hover(key) {
-  hovered = key;
-  sky.highlight(key);
-  const near = new Set(key ? [key] : []);
-  for (const l of state.links) { if (l.a === key) near.add(l.b); if (l.b === key) near.add(l.a); }
-  document.body.classList.toggle('tracing', near.size > 1);
-  for (const el of bodies.querySelectorAll('[data-star]')) el.classList.toggle('near', near.has(el.dataset.star));
+  hot = key;
   nextLine();
+  if (!running.size) draw();
 }
 const hoverable = (key) => ({ onpointerenter: () => hover(key), onpointerleave: () => hover(null), onfocus: () => hover(key), onblur: () => hover(null) });
 
 function nextLine() {
-  const now = Date.now();
-  const list = eventsOn().filter((e) => !e.allDay);
-  const shown = list.find((e) => e.id === hovered);
-  const live = list.find((e) => e.start <= now && e.end > now);
-  const soon = list.find((e) => e.start > now);
-  next.textContent = shown ? `${shown.title}, ${time(shown.start)} to ${time(shown.end)}`
-    : soon && (!live || soon.start - now < 30 * 60000) ? `${soon.title} ${until(soon.start)}`
-    : live ? `${live.title}, until ${time(live.end)}`
-    : state.calendar ? 'Nothing else today'
-    : state.settings.calendar ? (state.errors.calendar ? 'Calendar needs permission' : '') : 'Connect your calendar';
+  const now = Date.now(), today = eventsOn().filter((e) => !e.allDay);
+  const live = today.find((e) => e.start <= now && e.end > now), soonest = today.find((e) => e.start > now);
+  next.textContent = labels.get(hot)
+    || (soonest && (!live || soonest.start - now < 1800000) ? `${soonest.title} ${until(soonest.start)}` : live ? `${live.title}, until ${time(live.end)}` : state.calendar ? 'Nothing else today' : '');
 }
-
-function tickClock() {
+function tick() {
   const d = new Date();
-  clock.textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[ap]\.?m\.?$/i, '');
+  const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[ap]\.?m\.?$/i, '');
+  clock.textContent = t;
+  homeBtn.textContent = t;
   date.textContent = d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
-  air.textContent = state.weather ? weatherLine(state.weather) : state.settings.place ? '' : 'Set your place for weather';
+  air.textContent = weatherLine(state.weather);
   nextLine();
 }
 
-function drawHome() {
-  if (!sky.geo) return;
-  const { W, cx, cy, R, R2 } = sky.geo;
-  core.style.left = `${cx}px`; core.style.top = `${cy}px`; core.style.width = `${R * 1.62}px`;
-  tickClock();
-  const stars = [];
-  const out = [];
-  const pitch = Math.min(60, (R2 * 1.52) / 8);
-  const now = Date.now();
-
-  const place = (side, slot, slots, { key, title, note, color, r = 4, bright, head, alert, onclick, link = true }) => {
-    const y = cy + (slot - (slots - 1) / 2) * pitch;
-    const x = cx + side * Math.sqrt(Math.max(0, R2 ** 2 - (y - cy) ** 2));
-    if (!head) stars.push({ key, x, y, r, color, bright });
-    const room = (side < 0 ? x : W - x) - 56;
-    out.push(h('button', {
-      class: `body ${side < 0 ? 'left' : 'right'}${head ? ' head' : ''}${bright ? ' bright' : ''}${alert ? ' alert' : ''}`, 'data-key': key, 'data-star': head ? null : key,
-      style: { left: `${x}px`, top: `${y}px`, 'max-width': `${Math.min(340, room)}px` }, onclick, ...(link && !head ? hoverable(key) : {}),
-    }, h('b', {}, title), note ? h('small', {}, note) : null));
-  };
-
-  // Left: people. Unread first, then most recent.
-  const all = inbox();
-  const unread = all.filter((m) => m.unread);
-  const connected = state.settings.mail || state.settings.messages || state.settings.services?.length;
-  const blocked = ['mail', 'messages'].some((k) => state.errors[k]);
-  const people = [...unread, ...all.filter((m) => !m.unread)].slice(0, 7);
-  const rows = Math.max(3, people.length + 1);
-  place(-1, 0, rows, { head: true, alert: unread.length > 0, key: 'h-messages', title: 'Messages', onclick: () => nav(connected ? 'messages' : 'settings'),
-    note: !connected ? 'Connect your accounts' : blocked && !all.length ? 'Needs permission' : unread.length ? `${unread.length} unread` : state.mail || state.messages ? 'All caught up' : '' });
-  people.forEach((m, i) => place(-1, i + 1, rows, { key: m.id, title: m.from, note: m.subject || m.text, bright: m.unread, r: m.unread ? 5.5 : 3.5, color: heat((now - m.ts) / 3600000), onclick: () => nav('messages', m.id) }));
-
-  // Right: AI above, research below.
-  const models = (state.ai?.models || []).slice(0, 3);
-  const topics = [...state.topics].sort((a, b) => b.updated - a.updated).slice(0, 7 - Math.max(1, models.length));
-  const rowsR = Math.max(6, models.length + topics.length + 2.5);
-  const top = Math.max(1, ...models.map((m) => m.tokens));
-  place(1, 0, rowsR, { head: true, key: 'h-ai', title: 'AI usage', note: state.ai ? (state.ai.today ? `${compact(state.ai.today)} tokens today` : 'Nothing used today') : '', onclick: () => nav('ai') });
-  models.forEach((m, i) => place(1, i + 1, rowsR, { key: `ai:${m.model}`, title: modelName(m.model), note: compact(m.tokens), r: 3.5 + 8 * Math.sqrt(m.tokens / top), color: 'rgb(225 225 225)', onclick: () => nav('ai'), link: false }));
-  const base = models.length + 1.5;
-  place(1, base, rowsR, { head: true, key: 'h-research', title: 'Research', note: topics.length ? '' : 'Search the web to start', onclick: () => nav('research') });
-  topics.forEach((t, i) => place(1, base + 1 + i, rowsR, { key: t.id, title: t.title, note: ago(t.updated, now) === 'now' ? 'Just now' : ago(t.updated, now), r: 4, color: heat((now - t.updated) / 3600000), onclick: () => nav('research', t.id) }));
-
-  // The ring: today's events.
+function buildHome() {
+  const { cx, cy, R, moon } = g.home;
+  Object.assign(core.style, { left: `${cx}px`, top: `${cy}px`, width: `${R * 1.6}px` });
+  labels.clear();
   const events = eventsOn().filter((e) => !e.allDay).map((e) => {
-    const s = Math.max(e.start, new Date().setHours(0, 0, 0, 0)), end = Math.min(e.end, new Date().setHours(24, 0, 0, 0));
-    const mid = new Date((s + end) / 2);
-    const a = dayAngle(mid.getHours() * 60 + mid.getMinutes());
-    const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R;
-    out.push(h('button', { class: 'event', 'data-key': e.id, 'aria-label': `${e.title}, ${time(e.start)}`, style: { left: `${x}px`, top: `${y}px` }, onclick: () => nav('day', e.id), ...hoverable(e.id) }));
-    return { key: e.id, start: s, end, x, y };
+    const start = Math.max(e.start, new Date().setHours(0, 0, 0, 0)), end = Math.min(e.end, new Date().setHours(24, 0, 0, 0));
+    const a = dayAngle(minuteOf((start + end) / 2));
+    labels.set(e.id, `${e.title}, ${time(e.start)} to ${time(e.end)}`);
+    return { key: e.id, start, end, x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R };
   });
-
-  // Below: open apps, on the same orbit.
-  const running = state.running || [];
-  const step = 58 / R2;
-  const max = R2 < 340 ? 6 : 8;
-  const dock = running.slice(0, max);
-  const n = dock.length + 1;
-  [...dock, null].forEach((a, i) => {
-    const ang = Math.PI / 2 - (i - (n - 1) / 2) * step;
-    const pos = { left: `${cx + Math.cos(ang) * R2}px`, top: `${cy + Math.sin(ang) * R2}px` };
-    out.push(a
-      ? h('button', { class: 'app', 'data-key': `app-${a.path}`, 'aria-label': `Go to ${a.name}`, style: pos, onclick: () => act('openApp', a.path) }, disc(a), h('span', {}, a.name))
-      : h('button', { class: 'app all', 'data-key': 'app-all', 'aria-label': 'All apps', style: pos, onclick: openApps }, h('span', { class: 'icon grid', 'aria-hidden': 'true' }, Array.from({ length: 9 }, () => h('i'))), h('span', {}, 'All apps')));
+  const built = systems.map((sys) => {
+    const gl = sys.glance();
+    // Moons fan out over the top so the label underneath stays clear.
+    const n = gl.moons.length;
+    const moons = gl.moons.map((m, i) => {
+      const a = -Math.PI / 2 + (i - (n - 1) / 2) * Math.min(0.72, 4.3 / Math.max(1, n));
+      const d = m.icon ? moon * 1.18 : moon;
+      labels.set(m.key, m.label);
+      return { ...m, dx: Math.cos(a) * d, dy: Math.sin(a) * d };
+    });
+    const hotKey = `sys:${sys.id}`;
+    const el = h('div', { class: 'system' },
+      h('button', { class: `name${gl.alert ? ' alert' : ''}`, 'data-key': hotKey, style: { '--m': `${moon}px` }, onclick: () => go(sys.id), ...hoverable(hotKey) }, h('b', {}, sys.title), h('small', {}, gl.note)),
+      moons.map((m) => h('button', { class: m.icon ? 'moon icon-moon' : 'moon', 'data-key': m.key, 'aria-label': m.label, style: { left: `${m.dx}px`, top: `${m.dy}px` }, onclick: m.run || (() => go(sys.id, m.item || m.key)), ...hoverable(m.key) }, m.icon && disc(m.icon))));
+    return { sys, el, moons, get hot() { return hot === hotKey; } };
   });
-
-  fill(bodies, h('div', { class: 'corner' }, statusButton()), out);
-  const keys = new Set([...stars, ...events].map((s) => s.key));
-  sky.set({ stars, events, links: state.links.filter((l) => keys.has(l.a) && keys.has(l.b)), weather: state.weather });
-  if (hovered) hover(keys.has(hovered) ? hovered : null);
+  fill(bodies, events.map((e) => h('button', { class: 'event', 'data-key': e.key, 'aria-label': labels.get(e.key), style: { left: `${e.x}px`, top: `${e.y}px` }, onclick: () => go('day', e.key), ...hoverable(e.key) })), built.map((b) => b.el));
+  scene = { systems: built, events, links: state.links, weather: state.weather };
+  if (hot && !labels.has(hot) && !hot.startsWith('sys:')) hot = null;
+  tick();
 }
 
-/* ---------- overlays: search, apps, controls ---------- */
+/* ---------- inside a system ---------- */
 
-let closeTo = null;
-function openOverlay(kind, el) {
-  closeTo = document.activeElement;
-  overlay.className = `on ${kind}`;
-  overlay.replaceChildren(h('div', { class: 'scrim', onclick: closeOverlay }), el);
-  chart.inert = true; viewsEl.inert = true;
+const homeBtn = h('button', { class: 'clockhome', 'aria-label': 'Back to home', title: 'Back to home', onclick: () => go('home') });
+const where = h('div', { class: 'where' });
+const centre = h('div', { class: 'centre' });
+const pages = h('div', { class: 'pages' });
+const around = h('div', { class: 'around' });
+innerEl.append(centre, pages, where, homeBtn, around);
+
+const stars = new Map();
+function placeItems(placed, n) {
+  const seen = new Set();
+  for (const it of placed) {
+    seen.add(it.key);
+    let el = stars.get(it.key);
+    if (!el) {
+      el = h('button', { class: 'star', 'data-key': it.key, onclick: () => spinTo(it.key) }, h('b'), h('small'));
+      stars.set(it.key, el);
+      around.append(el);
+    }
+    const s = spot(g, it.off, n, q);
+    const side = Math.abs(s.x - g.cx) < 30 ? 0 : Math.sign(s.x - g.cx);
+    el.className = `star${side < 0 ? ' left' : side > 0 ? ' right' : ''}${it.bright ? ' bright' : ''}`;
+    el.style.translate = `${s.x}px ${s.y}px`;
+    // The one at the top is open in the middle, so its label steps aside.
+    el.style.opacity = s.alpha * Math.min(1, Math.max(0, Math.abs(it.off) * 2 - 0.4));
+    el.style.setProperty('--room', `${Math.max(60, Math.min(260, (side < 0 ? s.x : g.W - s.x) - 40))}px`);
+    if (el.firstChild.textContent !== it.title) el.firstChild.textContent = it.title;
+    if (el.lastChild.textContent !== (it.note || '')) el.lastChild.textContent = it.note || '';
+  }
+  for (const [k, el] of stars) if (!seen.has(k)) { el.remove(); stars.delete(k); }
+}
+
+function refreshInner() {
+  systems[0].sync(pages);
+  if (!here) return;
+  const key = landed;
+  list = here.items();
+  if (key) {
+    const i = list.findIndex((x) => x.key === key);
+    if (i >= 0 && !running.has('spin') && !spinning) pos = i;
+  }
+  pos = clampTo(pos, list.length);
+  where.textContent = here.title;
+  land();
+}
+
+// Whatever has come to rest at the top opens in the middle.
+function land() {
+  if (!here) return;
+  const it = list[indexAt(pos, list.length)];
+  const fresh = it?.key !== landed;
+  landed = it?.key || null;
+  const isPage = it?.shape === 'page';
+  if ((isPage ? 1 : 0) !== (running.get('shape')?.to ?? q)) animate('shape', q, isPage ? 1 : 0, 420, (v) => { q = v; });
+  innerEl.classList.toggle('paged', isPage);
+  const content = here.centre(it);
+  if (centre.firstChild !== content) centre.replaceChildren(content);
+  for (const f of pages.children) f.classList.toggle('on', f === it?.frame);
+  if (fresh) here.open(it);
+  shape();
+  if (!running.size) draw();
+}
+function shape() {
+  const { cx, ring, page } = g;
+  const w = ring.hw * 1.44, t = ring.hh * 0.74;
+  Object.assign(centre.style, { left: `${cx - w / 2}px`, top: `${ring.cy - t}px`, width: `${w}px`, height: `${t * 2}px` });
+  Object.assign(pages.style, { left: `${cx - page.hw}px`, top: `${page.cy - page.hh}px`, width: `${page.hw * 2}px`, height: `${page.hh * 2}px` });
+  const paged = innerEl.classList.contains('paged');
+  where.style.top = `${paged ? page.cy + page.hh + 14 : ring.cy - ring.hh + 26}px`;
+  homeBtn.style.top = `${paged ? page.cy + page.hh + 36 : ring.cy + ring.hh - 58}px`;
+}
+
+function spinTo(key) {
+  const i = list.findIndex((x) => x.key === key);
+  if (i < 0) return;
+  const target = pos + offset(i, pos, list.length);
+  animate('spin', pos, target, 420, (v) => { pos = v; }, () => land());
+}
+
+function go(id, key) {
+  closeOverlay();
+  if (id === 'home') {
+    if (!here) return;
+    here.open(null);
+    here = null; landed = null;
+    document.body.dataset.at = 'home';
+    homeEl.inert = false; innerEl.inert = true;
+    animate('turn', turn, 0, 560, (v) => { turn = v; });
+    animate('fly', p, 0, 560, (v) => { p = v; }, () => { if (!here) { list = []; centre.replaceChildren(); placeItems([], 0); } });
+    ask.input.focus();
+    return;
+  }
+  const sys = systems.find((s) => s.id === id);
+  if (!sys) return;
+  const from = here;
+  if (from !== sys) { from?.open(null); landed = null; }
+  here = sys;
+  document.body.dataset.at = id;
+  list = sys.items();
+  const i = key ? list.findIndex((x) => x.key === key) : -1;
+  if (from === sys && i >= 0) return spinTo(key);
+  pos = Math.max(0, i);
+  door = homeSpot(g, slotOf(sys) - turn);
+  homeEl.inert = true; innerEl.inert = false;
+  if (document.activeElement && homeEl.contains(document.activeElement)) document.activeElement.blur();
+  refreshInner();
+  animate('fly', from ? 0.3 : p, 1, 640, (v) => { p = v; });
+}
+
+/* ---------- turning the orbit ---------- */
+
+let spinning = false, settle = 0, lock = 0;
+const STEP = 130; // how far to scroll for one place
+
+addEventListener('wheel', (e) => {
+  if (e.ctrlKey || overlay.className) return;
+  // Inside the middle, scrolling reads; anywhere else, it turns.
+  const box = here && e.target.closest?.('.letter, .thread, textarea, .scroll');
+  if (box && box.scrollHeight > box.clientHeight + 1) return;
+  if (e.target.closest?.('.results')) return;
+  e.preventDefault();
+  const now = performance.now();
+  // A trackpad keeps gliding after your fingers lift; don't let that carry into the next orbit.
+  if (now < lock) { lock = now + 160; return; }
+  const d = (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * (e.deltaMode ? 16 : 1);
+  turnBy(Math.max(-0.6, Math.min(0.6, d / STEP)));
+}, { passive: false });
+
+function turnBy(move) {
+  spinning = true;
+  clearTimeout(settle);
+  if (here) {
+    running.delete('spin');
+    pos = clampTo(pos + move, list.length);
+    settle = setTimeout(rest, 150);
+  } else {
+    running.delete('turn');
+    turn += move;
+    settle = setTimeout(restHome, 220);
+  }
+  if (!frameId) frameId = requestAnimationFrame(frame);
+}
+
+// Dragging the sky turns it too, for a mouse or a touchscreen.
+let grip = null;
+addEventListener('pointerdown', (e) => {
+  if (e.button || overlay.className || e.target.closest?.('.centre, .pages, .core')) return;
+  grip = { x: e.clientX, y: e.clientY, moved: false };
+});
+addEventListener('pointermove', (e) => {
+  if (!grip) return;
+  const dx = e.clientX - grip.x, dy = e.clientY - grip.y;
+  if (!grip.moved && Math.hypot(dx, dy) < 6) return;
+  grip.moved = true;
+  document.body.classList.add('turning');
+  // The orbit follows the hand: pulling the right side up turns it anticlockwise, like scrolling down.
+  const right = e.clientX > g.cx, below = e.clientY > g.H / 2;
+  turnBy(((right ? -dy : dy) + (below ? dx : -dx)) / 260);
+  clearTimeout(settle);
+  Object.assign(grip, { x: e.clientX, y: e.clientY });
+});
+const release = () => {
+  if (!grip) return;
+  const { moved } = grip;
+  grip = null;
+  document.body.classList.remove('turning');
+  if (!moved) return;
+  const swallow = (e) => { e.stopPropagation(); e.preventDefault(); };
+  addEventListener('click', swallow, { capture: true, once: true });
+  setTimeout(() => removeEventListener('click', swallow, { capture: true }), 50);
+  setTimeout(() => (here ? rest() : restHome()), 0);
+};
+addEventListener('pointerup', release);
+addEventListener('pointercancel', release);
+
+function rest() {
+  spinning = false;
+  const to = clampTo(Math.round(pos), list.length);
+  animate('spin', pos, to, 200, (v) => { pos = v; }, () => { if (wraps(list.length)) pos = indexAt(pos, list.length); land(); });
+}
+function restHome() {
+  spinning = false;
+  const to = Math.round(turn), slot = ((to % 7) + 7) % 7;
+  animate('turn', turn, to, 220, (v) => { turn = v; }, () => {
+    turn = slot > 3 ? slot - 7 : slot;
+    if (slot) { lock = performance.now() + 700; go(systems[slot - 1].id); }
+  });
+}
+
+/* ---------- search from anywhere, keys, data ---------- */
+
+let back = null;
+function openSearch() {
+  if (!here) { ask.input.focus(); return; }
+  const c = createCommand({ go, onDone: closeOverlay });
+  back = document.activeElement;
+  overlay.className = 'on';
+  overlay.replaceChildren(h('div', { class: 'scrim', onclick: closeOverlay }), h('div', { class: 'askbox', role: 'dialog', 'aria-label': 'Search' }, c.input, c.list));
+  innerEl.inert = true;
+  c.input.focus();
 }
 function closeOverlay() {
   if (!overlay.className) return;
   overlay.className = '';
   overlay.replaceChildren();
-  chart.inert = where !== 'home'; viewsEl.inert = where === 'home';
-  closeTo?.isConnected && closeTo.focus();
-  closeTo = null;
+  innerEl.inert = !here;
+  if (back?.isConnected) back.focus();
 }
 
-function openSearch() {
-  if (where === 'home') { closeOverlay(); ask.input.focus(); return; }
-  const c = createCommand({ nav, onDone: closeOverlay });
-  openOverlay('search', h('div', { class: 'askbox', role: 'dialog', 'aria-label': 'Search' }, c.input, c.list));
-  c.input.focus();
-}
-
-function openApps() {
-  const grid = h('div', { class: 'grid' });
-  const box = h('input', { type: 'text', class: 'ask', placeholder: 'Find an app', 'aria-label': 'Find an app', oninput: draw, onkeydown: (e) => { if (e.key === 'Enter') grid.querySelector('.launch')?.click(); } });
-  function draw() {
-    const q = box.value.trim();
-    const running = new Map((state.running || []).map((a) => [a.path, a]));
-    const list = [...new Map([...running, ...(state.installed || []).map((a) => [a.path, a])]).values()]
-      .map((a) => ({ ...a, score: q ? fuzzy(q, a.name) : 1 })).filter((a) => a.score)
-      .sort((a, b) => b.score - a.score || running.has(b.path) - running.has(a.path) || a.name.localeCompare(b.name));
-    fill(grid, list.map((a) => h('div', { class: running.has(a.path) ? 'open' : '' },
-      h('button', { class: 'launch', 'data-key': `l-${a.path}`, onclick: () => { closeOverlay(); act('openApp', a.path); } }, disc(a), h('span', {}, a.name)),
-      running.has(a.path) && h('button', { class: 'quit', 'aria-label': `Quit ${a.name}`, onclick: () => act('quitApp', running.get(a.path).pid) }, 'Quit'))),
-    !list.length && h('p', { class: 'empty' }, q ? 'No app by that name.' : state.installed ? 'No apps found.' : 'Looking for your apps…'));
-  }
-  refreshOverlay = () => overlay.classList.contains('apps') && draw();
-  openOverlay('apps', h('div', { class: 'launcher', role: 'dialog', 'aria-label': 'All apps' }, box, grid));
-  draw();
-  box.focus();
-}
-
-function statusButton() {
-  const s = state.system;
-  const bits = !s ? ['Controls'] : [s.battery && `Battery ${s.battery.percent}%`, s.wifi === false && 'Wi-Fi off', s.volume && (s.volume.muted || !s.volume.level ? 'Muted' : `Volume ${s.volume.level}%`)].filter(Boolean);
-  return h('button', { class: 'status', 'data-key': 'status', 'aria-haspopup': 'dialog', onclick: openControls }, (bits.length ? bits : ['Controls']).map((b) => h('span', {}, b)));
-}
-
-function openControls() {
-  const panel = h('div', { class: 'controls', role: 'dialog', 'aria-label': 'Controls' });
-  let dragging = false;
-  function draw() {
-    if (dragging) return;
-    const s = state.system || {};
-    const set = (name, v) => act(name, v).then(() => act('refresh', 'system'));
-    const sw = (label, on, name) => h('label', {}, h('span', {}, label), h('input', { type: 'checkbox', role: 'switch', 'data-key': `s-${name}`, checked: on, onchange: (e) => set(name, e.target.checked) }));
-    fill(panel,
-      s.volume && h('label', {}, h('span', {}, 'Volume'), h('input', { type: 'range', min: '0', max: '100', 'data-key': 'vol', value: String(s.volume.muted ? 0 : s.volume.level), onpointerdown: () => { dragging = true; }, onchange: (e) => { dragging = false; set('setVolume', e.target.value); } })),
-      s.wifi != null && sw('Wi-Fi', s.wifi, 'setWifi'),
-      sw('Dark mode', !!s.dark, 'setDark'),
-      s.battery && h('p', {}, `Battery ${s.battery.percent}%${s.battery.charging ? ', charging' : ''}`),
-      h('hr'),
-      h('button', { onclick: () => nav('settings') }, 'Settings'),
-      h('button', { onclick: () => { closeOverlay(); act('screenOff'); } }, 'Turn screen off'),
-      h('button', { onclick: () => { closeOverlay(); act('sleep'); } }, 'Sleep'),
-      h('button', { onclick: () => act('quit') }, 'Quit Commander'));
-  }
-  refreshOverlay = () => overlay.classList.contains('panel') && draw();
-  openOverlay('panel', panel);
-  draw();
-  panel.querySelector('input, button')?.focus();
-}
-let refreshOverlay = () => {};
-
-/* ---------- keys and events ---------- */
-
-function key(k) {
-  if (k === 'k') openSearch();
-  else if (/^[1-5]$/.test(k)) nav(ORDER[k - 1]);
-  else if (k === ',') nav('settings');
-  else if (where === 'research' && k === 't') views.research.newTab();
-  else if (where === 'research' && k === 'w') views.research.closeCurrent();
-  else return false;
-  return true;
+function step(d) {
+  if (here) { const n = list.length; if (n) { const to = clampTo(Math.round(running.get('spin')?.to ?? pos) + d, n); animate('spin', pos, to, 260, (v) => { pos = v; }, () => { if (wraps(n)) pos = indexAt(pos, n); land(); }); } }
+  else { turn += d * 0.51; restHome(); }
 }
 addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && key(e.key.toLowerCase())) { e.preventDefault(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return openSearch(); }
   if (e.key === 'Escape') {
-    if (overlay.className) closeOverlay();
-    else if (where !== 'home') nav('home');
-    else if (!isDemo) act('hide');
-  } else if (where === 'home' && !overlay.className && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== ' ' && document.activeElement !== ask.input) ask.input.focus();
+    if (overlay.className) closeOverlay(); else if (here) go('home'); else if (!isDemo) act('hide');
+    return;
+  }
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && document.activeElement.value !== '';
+  if (!typing && !overlay.className && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); step(e.key === 'ArrowRight' ? 1 : -1); }
+  else if (!here && !overlay.className && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== ' ') ask.input.focus();
 });
 
 onEvent('data', ({ key: k, value, error }) => {
@@ -281,28 +386,24 @@ onEvent('data', ({ key: k, value, error }) => {
   else { delete state.errors[k]; state[k] = value; }
   changed();
 });
-onEvent('shown', () => { if (where === 'home') { tickClock(); ask.input.focus(); } });
-onEvent('open-tab', (url) => { if (where !== 'research') nav('research'); views.research.openTab(url); });
-onEvent('key', key);
+onEvent('shown', () => { tick(); if (!here) ask.input.focus(); });
+onEvent('key', (k) => { if (k === 'k') openSearch(); });
 
-watch(() => {
-  drawTabs();
-  if (where === 'home') drawHome();
-  views.messages.render(); // keeps chat services loaded, so unread counts stay live
-  if (where !== 'home' && where !== 'messages') views[where].render();
-  refreshOverlay();
-});
-
+function redraw() { buildHome(); refreshInner(); if (!running.size) draw(); }
+watch(redraw);
 let sizing;
-addEventListener('resize', () => { cancelAnimationFrame(sizing); sizing = requestAnimationFrame(() => { sky.measure(); if (where !== 'home') sky.fly(anchor(where)); drawHome(); }); });
-setInterval(() => { if (!document.hidden) { drawTabs(); if (where === 'home') drawHome(); else if (where === 'day') views.day.render(); } }, 20000);
+addEventListener('resize', () => { cancelAnimationFrame(sizing); sizing = requestAnimationFrame(() => { g = geometry(innerWidth, innerHeight); sky.size(g); if (here) door = homeSpot(g, slotOf(here) - turn); redraw(); shape(); }); });
+setInterval(() => { if (!document.hidden) { tick(); if (!here && !running.size) redraw(); } }, 20000);
 
 const boot = await call('boot');
 Object.assign(state, { settings: boot.settings, topics: boot.topics, isMac: boot.isMac });
 await document.fonts.load('13px "Mona Sans"').catch(() => {});
-sky.measure();
-changed();
+sky.size(g);
+innerEl.inert = true;
 await call('loaded');
-nav(state.settings.setupDone ? 'home' : 'settings');
-if (where === 'home') { drawHome(); sky.open(); }
+changed();
+ask.input.focus();
+animate('reveal', 0, 1, 1100, (v) => { reveal = v; });
+if (isDemo) document.body.append(h('p', { class: 'sample' }, 'Sample data'));
+document.body.dataset.at = 'home';
 document.body.classList.add('ready');

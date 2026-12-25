@@ -11,7 +11,7 @@ export const onEvent = bridge.on;
 export const state = {
   settings: {}, topics: [], errors: {}, isMac: true,
   weather: null, ai: null, mail: null, messages: null, calendar: null, running: null, installed: null, system: null,
-  serviceUnread: {},
+  serviceUnread: bridge.demo ? { slack: { count: 2, ts: Date.now() - 720000 } } : {},
   links: [],
 };
 
