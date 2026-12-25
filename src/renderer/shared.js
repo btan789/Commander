@@ -13,6 +13,9 @@ export function relatedRow(list, go) {
   return h('p', { class: 'related' }, 'Connected to ', list.slice(0, 2).map((r, i) => [i ? ' and ' : '', h('button', { onclick: () => go(r.view, r.key) }, r.start ? `${r.title}, ${when(r.start)}` : r.note && r.view === 'messages' ? `${r.note}: ${r.title}` : r.title)]));
 }
 
+// A system that isn't built yet.
+export const soon = (id, title, glance) => ({ id, title, glance, items: () => [], centre: () => h('div', { class: 'blank soon' }, h('h2', {}, title), h('p', {}, 'This one is next.')), open() {} });
+
 export const disc = (a) => (a.icon ? h('img', { class: 'icon', src: a.icon, alt: '', draggable: 'false' }) : h('span', { class: 'icon disc', 'aria-hidden': 'true' }, a.name[0]));
 
 // New things shine white; they fade to grey over about a week.

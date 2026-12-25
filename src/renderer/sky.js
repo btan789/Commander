@@ -12,6 +12,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 export const dayAngle = (min) => (min / 1440) * TAU + Math.PI / 2;
 export const minuteOf = (ts) => { const d = new Date(ts); return d.getHours() * 60 + d.getMinutes(); };
 
+export const SWELL = 0.035; // how much something grows when it's pointed at
 const BLEED = 24; // drawn past each edge, for when the view leans over
 
 export function createSky(canvas) {
@@ -55,12 +56,24 @@ export function createSky(canvas) {
   }
   // A solid round body, lit along the edge that faces the light.
   const LOOKS = {
-    rest: ['#141414', 0.6, 0.24, 1], hot: ['#1f1f1f', 0.95, 0.7, 2],
-    read: ['#121212', 0.4, 0.24, 1], fresh: ['#2a2a2a', 1, 0.9, 2.5],
+    rest: [20, 0.6, 0.24, 1], read: [18, 0.4, 0.24, 1], fresh: [42, 1, 0.9, 2.5],
   };
-  function body(x, y, r, look, lx, ly) {
-    const [fill, lit, edge, line] = LOOKS[look], w = line * g.u;
-    const a = Math.atan2(ly - y, lx - x), k = r * 0.16, ox = x - Math.cos(a) * k, oy = y - Math.sin(a) * k;
+  // Pointed at (heat 1), it glows, and its light turns towards the pointer.
+  function body(x, y, r, look, lx, ly, heat = 0, hand = null) {
+    const warm = Math.min(1, heat), L = LOOKS[look];
+    const lit = mix(L[1], 1, warm), edge = mix(L[2], 0.85, warm), w = mix(L[3], Math.max(2, L[3]), warm) * g.u;
+    const fill = grey(Math.round(L[0] + 14 * warm));
+    let a = Math.atan2(ly - y, lx - x);
+    if (warm && hand) {
+      const far = Math.min(1, Math.hypot(hand.x - x, hand.y - y) / (r * 0.35));
+      a += ((((Math.atan2(hand.y - y, hand.x - x) - a + Math.PI) % TAU) + TAU) % TAU - Math.PI) * warm * far;
+    }
+    if (warm) {
+      const halo = ctx.createRadialGradient(x, y, r, x, y, r * 1.24);
+      halo.addColorStop(0, grey(255, 0.34 * warm)); halo.addColorStop(0.3, grey(255, 0.1 * warm)); halo.addColorStop(1, grey(255, 0));
+      disc(x, y, r * 1.24, halo);
+    }
+    const k = r * 0.16, ox = x - Math.cos(a) * k, oy = y - Math.sin(a) * k;
     disc(x, y, r, fill);
     // Only the crescent is painted with light: the body, less the same circle pushed away from the light.
     const f = ctx.createRadialGradient(ox, oy, r, ox, oy, r * 1.16);
@@ -99,7 +112,7 @@ export function createSky(canvas) {
     for (const e of s.events) {
       const a0 = dayAngle(minuteOf(e.start)), a1 = Math.max(a0 + 0.05, dayAngle(minuteOf(e.start) + (e.end - e.start) / 60000));
       arc(cx, cy, R, a0 - gap, a1 + gap, band + 1, '#000');
-      arc(cx, cy, R, a0, a1, band + (e.key === s.hot ? 8 * u : 0), e.end < now ? '#8a8a8a' : '#fff');
+      arc(cx, cy, R, a0, a1, band + 9 * u * s.heat(e.key), e.end < now ? '#8a8a8a' : '#fff');
     }
     const a = dayAngle(minuteOf(now)), x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R;
     glow(x, y, 46 * u, '224 17 95', 0.7);
@@ -108,7 +121,7 @@ export function createSky(canvas) {
   }
 
   // Lines fall in towards the ring, run round it and swing out again, so they never cross a body or the middle.
-  function link(p, q, amount) {
+  function link(p, q, amount, pulse) {
     const { cx, cy, R, band } = g.home;
     const polar = (o) => [Math.atan2(o.y - cy, o.x - cx), Math.hypot(o.x - cx, o.y - cy)];
     const [a0, r0] = polar(p), [a1, r1] = polar(q);
@@ -117,15 +130,20 @@ export function createSky(canvas) {
     const low = R + band / 2 + (6 + Math.min(14, Math.abs(da) * 9)) * g.u;
     // Near things are joined almost directly; far ones fall in and travel round.
     const N = 60, bend = 1 + Math.min(2.4, Math.abs(da) * 5);
-    ctx.beginPath();
-    for (let i = 0; i <= N * amount; i++) {
-      const t = i / N;
+    const place = (t) => {
       const r = low + (r0 - low) * (1 - t) ** bend + (r1 - low) * t ** bend;
       const a = a0 + da * mix(t, t * t * (3 - 2 * t), 0.4);
-      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-    }
+      return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+    };
+    ctx.beginPath();
+    for (let i = 0; i <= N * amount; i++) ctx.lineTo(...place(i / N));
     ctx.stroke();
+    // A spark runs from what you point at to what it's joined to.
+    if (pulse == null) return;
+    for (let i = 0; i < 9; i++) {
+      const t = pulse * 1.3 - i * 0.03;
+      if (t > 0 && t < 1) disc(...place(t), (5.5 - i * 0.5) * g.u, grey(255, 1 - i / 9));
+    }
   }
 
   function drawHome(s, reveal) {
@@ -137,22 +155,22 @@ export function createSky(canvas) {
     // A line meets an event at the outside of the ring.
     for (const e of s.events) { const k = (R + band / 2) / R; at.set(e.key, { x: cx + (e.x - cx) * k, y: cy + (e.y - cy) * k }); }
     for (const c of s.systems) for (const m of c.moons) at.set(m.key, { x: c.x + m.dx, y: c.y + m.dy });
-    for (const c of s.systems) body(c.x, c.y, c.r, c.hot ? 'hot' : 'rest', cx, cy);
+    for (const c of s.systems) body(c.x, c.y, c.r, 'rest', cx, cy, s.heat(`sys:${c.sys.id}`), s.hand);
     dayRing(s);
     s.links.forEach((l) => {
       const p = at.get(l.a), q = at.get(l.b);
       if (!p || !q) return;
-      const on = l.a === s.hot || l.b === s.hot;
-      ctx.lineCap = 'round'; ctx.lineWidth = (on ? 3 : 1.6) * u;
-      ctx.strokeStyle = grey(255, on ? 1 : s.tracing ? 0.14 : 0.5);
-      link(p, q, reveal);
+      const warm = Math.min(1, Math.max(s.heat(l.a), s.heat(l.b)));
+      ctx.lineCap = 'round'; ctx.lineWidth = mix(1.6, 3, warm) * u;
+      ctx.strokeStyle = grey(255, mix(mix(0.5, 0.14, s.heat('lines')), 1, warm));
+      if (l.b === s.hot) link(q, p, reveal, s.pulse); else link(p, q, reveal, l.a === s.hot ? s.pulse : null);
     });
     // Moons are what didn't fit inside, and where the lines land.
     for (const c of s.systems) for (const m of c.moons) {
       if (m.place == null) continue;
       const on = s.lit.has(m.key), x = c.x + m.dx, y = c.y + m.dy, k = (c.r / g.home.B) * u, r = (m.bright ? 5.5 : 4.5) * k;
       disc(x, y, r + 3 * k, '#000');
-      disc(x, y, on ? r + 1.5 * k : r, grey(on ? 255 : m.v));
+      disc(x, y, r + 2.5 * k * s.heat(m.key) + (on ? k : 0), grey(on ? 255 : m.v));
     }
   }
 
@@ -169,8 +187,8 @@ export function createSky(canvas) {
       ctx.globalAlpha = s.alpha * p.alpha;
       const top = Math.max(0, 1 - Math.abs(it.off) * 2);
       // The one that's open sits at the top in ruby, small enough to leave the reading alone.
-      const r = mix(p.r, 13 * u, top);
-      if (top < 1) body(p.x, p.y, r, it.bright ? 'fresh' : 'read', cx, cy);
+      const warm = s.heat(`star:${it.key}`) * (1 - top), r = mix(p.r, 13 * u, top) * (1 + SWELL * warm);
+      if (top < 1) body(p.x, p.y, r, it.bright ? 'fresh' : 'read', cx, cy, warm, s.hand);
       if (top > 0) { glow(p.x, p.y, 40 * u, '224 17 95', 0.7 * top); disc(p.x, p.y, r, `rgb(255 47 112 / ${top})`); }
     }
     ctx.globalAlpha = s.alpha;

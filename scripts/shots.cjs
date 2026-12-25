@@ -32,7 +32,7 @@ const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     const at = () => p.evaluate(() => document.body.dataset.at);
     const top = () => p.evaluate(() => document.querySelector('.centre h2')?.textContent);
     await shot('home');
-    await p.hover('[data-key="mail:m1"]'); await p.waitForTimeout(50); await shot('home-hover');
+    await p.hover('[data-key="mail:m1"]'); await p.waitForTimeout(450); await shot('home-hover');
     await flick(1); await p.waitForTimeout(1500);
     if ((await at()) !== 'messages') throw new Error(`${w}: one flick opened ${await at()}`);
     await shot('messages-1');

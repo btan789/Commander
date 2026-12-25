@@ -33,13 +33,15 @@ export function geometry(W, H) {
   const ring = pack({ W, H, u, R: 250 * u, B: 96 * u, gap: 14 * u, spread: 52 * u });
   ring.second = Math.PI * 0.419;
   ring.full = Math.sin(ring.second);
-  const page = { cx, cy: H * 0.478, hw: W * 0.31, hh: H * 0.385 };
+  const page = { cx, cy: H * 0.452, hw: W * 0.31, hh: H * 0.36 };
   return {
     W, H, cx, u,
     // Home: the day in the middle, three systems tucked against each side of it.
     home: { ...home, band: 22 * u },
     // Open: a ring you read inside, or a page when round won't do.
     ring: { ...ring, hw: ring.R, hh: ring.R },
+    // The controls: always here, whatever is open.
+    pod: { cx, cy: H - 32 * u, w: 296 * u, h: 40 * u },
     page: { ...page, B: Math.min(H * 0.114, (cx - page.hw) / 2 - 10 * u), step: H * 0.243 },
   };
 }
@@ -50,9 +52,16 @@ export const homeSpot = (g, slot) => {
   return rest(g.home, Math.sign(k) * along([[0, 0], [1, c], [2, Math.PI / 2], [3, Math.PI - c], [3.5, Math.PI]], Math.abs(k)));
 };
 
+// How far round a side something is, where 4.5 is the very bottom. Nothing comes to rest there, because
+// that's where the controls are: with an even number, the left side holds one more than the right.
+const round = (off, count) => {
+  const side = off < 0 ? Math.floor(count / 2) : Math.ceil(count / 2) - 1;
+  return Math.min(4.5, (Math.abs(off) / (side + 0.5)) * 4.5);
+};
+
 function ringSpot(g, off, count) {
   const { corner: c, second: s } = g.ring;
-  const k = Math.min(4.5, (Math.abs(off) / count) * 9);
+  const k = round(off, count);
   return rest(g.ring, Math.sign(off) * along([[0, 0], [1, c], [2, s], [3, Math.PI - s], [4, Math.PI - c], [4.5, Math.PI]], k));
 }
 
@@ -74,7 +83,8 @@ export function spot(g, off, n, q) {
   const a = ringSpot(g, off, count);
   const b = pageSpot(g, off);
   const limit = n > SLOTS ? SLOTS / 2 : count / 2 + 0.01;
-  const fade = n > SLOTS ? Math.min(1, Math.max(0, (limit - Math.abs(off)) * 2)) : 1;
+  // What goes round the bottom dips out of sight behind the controls.
+  const fade = n > SLOTS ? Math.min(1, Math.max(0, (limit - Math.abs(off)) * 2)) : Math.min(1, (4.5 - round(off, count)) * 2.2);
   return { x: mix(a.x, b.x, q), y: mix(a.y, b.y, q), r: mix(a.r, b.r, q), alpha: Math.min(fade, mix(1, Math.min(1, Math.max(0, 4.5 - Math.abs(off)) * 2), q)) };
 }
 
@@ -82,7 +92,8 @@ export function spot(g, off, n, q) {
 export const wraps = (n) => n <= SLOTS && n > 1;
 export function offset(i, pos, n) {
   let d = i - pos;
-  if (wraps(n)) d = ((((d + n / 2) % n) + n) % n) - n / 2;
+  const half = Math.floor(n / 2) + 0.5;
+  if (wraps(n)) d = ((((d + half) % n) + n) % n) - half;
   return d;
 }
 export const clampTo = (pos, n) => (wraps(n) ? pos : Math.max(0, Math.min(n - 1, pos)));

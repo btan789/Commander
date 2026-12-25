@@ -46,3 +46,16 @@ test('bodies fit the window and never touch each other or the middle', () => {
     for (const b of page) assert.ok(Math.abs(b.x - g.cx) - b.r > g.page.hw + 4, `page ${w}x${h}`);
   }
 });
+
+test('nothing comes to rest on the controls', () => {
+  for (const [w, h] of [[1280, 720], [1280, 800], [1440, 900], [1512, 982], [1920, 1080], [2560, 1440], [3440, 1440]]) {
+    const g = geometry(w, h), { pod } = g;
+    const clear = (b) => Math.hypot(Math.max(0, Math.abs(b.x - pod.cx) - pod.w / 2), Math.max(0, Math.abs(b.y - pod.cy) - pod.h / 2)) - b.r;
+    for (let slot = 1; slot <= 6; slot++) assert.ok(clear(homeSpot(g, slot)) > 4, `home ${w}x${h} ${slot}`);
+    for (const q of [0, 1]) for (let n = 1; n <= 14; n++) for (let at = 0; at < n; at++) for (let i = 0; i < n; i++) {
+      const b = spot(g, offset(i, at, n), n, q);
+      if (b.alpha > 0) assert.ok(clear(b) > 4, `${q ? 'page' : 'ring'} ${w}x${h}: ${i} of ${n} with ${at} open`);
+    }
+    assert.ok(pod.cy - pod.h / 2 - Math.max(g.page.cy + g.page.hh, g.ring.cy + g.ring.R) > 40 * g.u, `room above the controls ${w}x${h}`);
+  }
+});

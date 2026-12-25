@@ -1,11 +1,17 @@
-import { h, fill, time, until, weatherLine, compact, modelName, dayName } from './util.js';
+import { h, fill, time, until, weatherLine } from './util.js';
 import { state, watch, changed, call, act, onEvent, eventsOn, isDemo } from './state.js';
-import { createSky, dayAngle, minuteOf, still } from './sky.js';
+import { createSky, dayAngle, minuteOf, still, SWELL } from './sky.js';
 import { geometry, homeSpot, spot, offset, clampTo, indexAt, wraps } from './orbit.js';
 import { createNotch } from './notch.js';
 import { createCommand } from './command.js';
+import { createControls } from './controls.js';
 import { createMessages } from './systems/messages.js';
-import { disc, brightness } from './shared.js';
+import { createDay } from './systems/day.js';
+import { createResearch } from './systems/research.js';
+import { createApps } from './systems/apps.js';
+import { createMac } from './systems/mac.js';
+import { createAi } from './systems/ai.js';
+import { disc } from './shared.js';
 
 const $ = (id) => document.getElementById(id);
 const sky = createSky($('sky'));
@@ -14,38 +20,7 @@ let g = geometry(innerWidth, innerHeight);
 
 /* ---------- the systems, clockwise from the top ---------- */
 
-const bare = (ts) => time(ts).replace(/\s?[ap]\.?m\.?$/i, '');
-const soon = (id, title, glance) => ({ id, title, glance, items: () => [], centre: () => h('div', { class: 'blank soon' }, h('h2', {}, title), h('p', {}, 'This one is next.')), open() {} });
-const systems = [
-  createMessages({ go }),
-  soon('day', 'Day', () => {
-    const now = Date.now(), list = eventsOn().filter((e) => !e.allDay && e.end > now);
-    const next = list.find((e) => e.start > now), lead = next || list[0];
-    if (!lead) {
-      // Nothing left today: the first thing after it is what's worth knowing.
-      const later = (state.calendar || []).filter((e) => !e.allDay && e.start > now).sort((a, b) => a.start - b.start)[0];
-      if (later) return { note: 'Nothing left today', moons: [{ key: `day:${later.id}`, item: later.id, row: { text: later.title, more: `${dayName(later.start)}, ${time(later.start)}`, lead: true, wrap: true }, label: `${later.title}, ${time(later.start)}`, r: 4, v: 230 }] };
-    }
-    const second = list[list.indexOf(lead) + 1];
-    const rows = new Map([[lead, { big: next ? bare(next.start) : 'Now', text: lead?.title, lead: true, wrap: true }], [second, { text: second && `${bare(second.start)} ${second.title}` }]]);
-    return { note: next ? `${list.length} left today` : lead ? 'Nothing after it' : state.calendar ? 'Nothing left today' : state.settings.calendar ? '' : 'Connect your calendar', moons: list.slice(0, 7).map((e) => ({ key: `day:${e.id}`, item: e.id, row: rows.get(e), label: `${e.title}, ${time(e.start)}`, r: 4, v: 230 })).sort((x, y) => !!y.row?.lead - !!x.row?.lead) };
-  }),
-  soon('research', 'Research', () => {
-    const t = [...state.topics].sort((a, b) => b.updated - a.updated);
-    return { note: t.length ? `${t.length} ${t.length === 1 ? 'topic' : 'topics'}` : 'Search the web to start', moons: t.slice(0, 7).map((x, i) => ({ key: x.id, row: i < 2 && { text: x.title, lead: i === 0, wrap: i === 0 }, label: x.title, r: 4, v: brightness(x.updated) })) };
-  }),
-  soon('apps', 'Apps', () => ({ note: state.running ? `${state.running.length} open` : '', moons: (state.running || []).slice(0, 7).map((a) => ({ key: `app:${a.path}`, label: a.name, icon: a, run: () => act('openApp', a.path) })) })),
-  soon('mac', 'Mac', () => {
-    const s = state.system, b = s?.battery;
-    return { big: b && `${b.percent}%`, under: b && (b.charging ? 'battery, charging' : 'battery'), note: s ? '' : 'Controls and settings',
-      moons: s ? [s.volume && ['volume', `Volume ${s.volume.level}%`], s.wifi != null && ['wifi', s.wifi ? 'Wi-Fi on' : 'Wi-Fi off'], ['dark', s.dark ? 'Dark mode' : 'Light mode']].filter(Boolean).map(([k, label]) => ({ key: `mac:${k}`, row: k === 'volume' && !b ? { big: `${s.volume.level}%`, text: 'Volume', lead: true } : { text: label, half: k !== 'volume' }, label, r: 4, v: 190 })) : [] };
-  }),
-  soon('ai', 'AI usage', () => {
-    const a = state.ai, models = (a?.models || []).slice(0, 5), all = models.reduce((n, m) => n + m.tokens, 0) || 1;
-    return { big: a?.today ? compact(a.today) : null, under: a?.today ? 'tokens today' : null, note: a && !a.today ? 'Nothing used today' : models.length ? `Mostly ${modelName(models[0].model)}` : '',
-      moons: models.map((m, i) => ({ key: `ai:${m.model}`, share: m.tokens / all, shade: ['#fff', '#9a9a9a', '#5f5f5f', '#454545', '#363636'][i], label: `${modelName(m.model)}, ${compact(m.tokens)} tokens`, r: 4, v: 235 })) };
-  }),
-];
+const systems = [createMessages({ go }), createDay({ go }), createResearch({ go }), createApps({ go }), createMac({ go }), createAi({ go })];
 const slotOf = (s) => systems.indexOf(s) + 1; // slot 0, the top, is home itself
 
 /* ---------- motion ---------- */
@@ -65,25 +40,52 @@ let door = { x: 0, y: 0 }; // where the open system sits on the home orbit
 const running = new Map();
 let frameId = 0;
 // Named animations; frames only run while something is moving.
-function animate(name, from, to, ms, set, done) {
+const settle = (k) => 1 - (1 - k) ** 3;
+const swell = (k) => 1 + 2.4 * (k - 1) ** 3 + 1.4 * (k - 1) ** 2; // a little past, then back
+function animate(name, from, to, ms, set, done, ease = settle) {
   if (still.matches || document.hidden || ms === 0) { running.delete(name); set(to); draw(); done?.(); return; }
-  running.set(name, { from, to, ms, set, done, t0: performance.now() });
+  running.set(name, { from, to, ms, set, done, ease, t0: performance.now() });
   if (!frameId) frameId = requestAnimationFrame(frame);
 }
 function frame(t) {
   frameId = 0;
   for (const [name, a] of [...running]) {
     const k = Math.min(1, Math.max(0, (t - a.t0) / a.ms));
-    a.set(a.from + (a.to - a.from) * (1 - (1 - k) ** 3));
+    a.set(k === 1 ? a.to : a.from + (a.to - a.from) * a.ease(k));
     if (k === 1) { running.delete(name); a.done?.(); }
   }
   draw();
   if (running.size && !frameId) frameId = requestAnimationFrame(frame);
 }
 
+// How warm each thing is: 1 while it's pointed at, cooling to 0 afterwards.
+const heats = new Map();
+const heat = (key) => heats.get(key) || 0;
+function warm(key, on) {
+  if (!key) return;
+  animate(`heat ${key}`, heat(key), on ? 1 : 0, on ? 320 : 260, (v) => { if (v) heats.set(key, v); else heats.delete(key); }, null, on ? swell : settle);
+}
+// Bodies: the one under the pointer, or under the keyboard.
+let hand = null, warmed = null;
+function point(el) {
+  const key = el?.closest?.('[data-heat]')?.dataset.heat || null;
+  if (key === warmed) return;
+  warm(warmed, false);
+  warm(key, true);
+  warmed = key;
+}
+addEventListener('pointerover', (e) => point(e.target));
+document.documentElement.addEventListener('pointerleave', () => point(null));
+addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) { hand = null; point(e.target); } });
+addEventListener('pointermove', (e) => {
+  hand = { x: e.clientX, y: e.clientY };
+  if (warmed && !still.matches && !frameId) frameId = requestAnimationFrame(frame);
+});
+
 function draw() {
   for (const s of scene.systems) {
     Object.assign(s, homeSpot(g, slotOf(s.sys) - turn - lean));
+    s.r *= 1 + SWELL * heat(`sys:${s.sys.id}`);
     s.el.style.translate = `${s.x}px ${s.y}px`;
     s.el.style.scale = s.r / g.home.B;
     // Moons and the ends of lines stay on the side that faces the middle.
@@ -101,7 +103,7 @@ function draw() {
   const n = list.length;
   const placed = list.map((it, i) => ({ ...it, off: offset(i, pos + lean, n) })).filter((it) => Math.abs(it.off) < 5);
   const homeA = Math.max(0, 1 - p * 1.8), innerA = Math.max(0, (p - 0.25) / 0.75);
-  sky.draw({ home: { scene: { ...scene, hot: joint(hot), lit, tracing }, cam, alpha: homeA, reveal }, inner: { scene: { items: placed, n, q }, x: near.x, y: near.y, z: iz, alpha: innerA } });
+  sky.draw({ home: { scene: { ...scene, hot: joint(hot), lit, heat, hand, pulse }, cam, alpha: homeA, reveal }, inner: { scene: { items: placed, n, q, heat, hand }, x: near.x, y: near.y, z: iz, alpha: innerA } });
 
   homeEl.style.opacity = homeA;
   homeEl.style.transform = `translate(${g.W / 2}px, ${g.H / 2}px) scale(${z}) translate(${-cam.x}px, ${-cam.y}px)`;
@@ -119,7 +121,11 @@ const bodies = h('div', { class: 'bodies' });
 homeEl.append(core, bodies);
 
 const labels = new Map();
+let pulse = null;
 function hover(key) {
+  // Whole bodies are warmed by point(), which also covers what's written inside them.
+  if (!hot?.startsWith('sys:')) warm(joint(hot), false);
+  if (!key?.startsWith('sys:')) warm(joint(key), true);
   hot = key;
   light();
   nextLine();
@@ -128,13 +134,18 @@ function hover(key) {
 // Day's rows and the blocks on the ring are the same events, so they light the same lines.
 const joint = (key) => key?.replace(/^day:/, '');
 // What the thing under the pointer is joined to lights up with it.
-let lit = new Set(), tracing = false;
+let lit = new Set(), tracing = null, traced = null;
 function light() {
   const key = joint(hot);
   lit = new Set(key ? [hot, key] : []);
-  tracing = false;
-  for (const l of state.links) if (l.a === key || l.b === key) { lit.add(l.a).add(l.b); tracing = true; }
+  tracing = null;
+  for (const l of state.links) if (l.a === key || l.b === key) { lit.add(l.a).add(l.b); tracing = key; }
   for (const el of bodies.querySelectorAll('.row')) el.classList.toggle('lit', lit.has(joint(el.dataset.key)));
+  if (tracing === traced) return;
+  traced = tracing;
+  warm('lines', !!tracing);
+  running.delete('pulse'); pulse = null;
+  if (tracing && !still.matches) animate('pulse', 0, 1, 900, (v) => { pulse = v; }, () => { pulse = null; }, (k) => k);
 }
 const hoverable = (key) => ({ onpointerenter: () => hover(key), onpointerleave: () => hover(null), onfocus: () => hover(key), onblur: () => hover(null) });
 
@@ -180,7 +191,7 @@ function buildHome() {
     });
     const inside = moons.filter((m) => m.el).map((m) => m.el);
     const kind = moons[0]?.icon ? ' tiles' : moons[0]?.share ? ' shares' : '';
-    const el = h('div', { class: 'system' },
+    const el = h('div', { class: 'system', 'data-heat': hotKey },
       h('button', { class: 'name', 'data-key': hotKey, 'aria-label': `${sys.title}. ${gl.note || ''}`, onclick: () => go(sys.id), ...hoverable(hotKey) }),
       h('div', { class: `inside${gl.alert ? ' alert' : ''}` },
         h('b', { class: 'title' }, sys.title),
@@ -188,7 +199,7 @@ function buildHome() {
         inside.length > 0 && h('div', { class: `rows${kind}` }, inside),
         gl.note && h('span', { class: 'note' }, gl.note)),
       moons.filter((m) => m.dot).map((m) => m.dot));
-    return { sys, el, moons, get hot() { return hot === hotKey; } };
+    return { sys, el, moons };
   });
   fill(bodies, events.map((e) => h('button', { class: 'event', 'data-key': e.key, 'aria-label': labels.get(e.key), style: { left: `${e.x}px`, top: `${e.y}px` }, onclick: () => go('day', e.key), ...hoverable(e.key) })), built.map((b) => b.el));
   scene = { systems: built, events, links: state.links, weather: state.weather };
@@ -225,7 +236,10 @@ const where = h('div', { class: 'where' });
 const centre = h('div', { class: 'centre' });
 const pages = h('div', { class: 'pages' });
 const around = h('div', { class: 'around' });
-innerEl.append(centre, pages, where, homeBtn, around);
+const bar = h('div', { class: 'bar' }); // under a page: whatever the open system puts there
+innerEl.append(centre, pages, where, bar, homeBtn, around);
+const controls = createControls({ go });
+$('controls').append(controls.el);
 
 const stars = new Map();
 function placeItems(placed, n) {
@@ -234,13 +248,14 @@ function placeItems(placed, n) {
     seen.add(it.key);
     let el = stars.get(it.key);
     if (!el) {
-      el = h('button', { class: 'star', 'data-key': it.key, onclick: () => spinTo(it.key) }, h('b'), h('small'));
+      el = h('button', { class: 'star', 'data-key': it.key, 'data-heat': `star:${it.key}`, onclick: () => spinTo(it.key) }, h('b'), h('small'));
       stars.set(it.key, el);
       around.append(el);
     }
     const s = spot(g, it.off, n, q);
     el.className = `star${it.bright ? ' bright' : ''}${s.r < 70 * g.u ? ' tiny' : ''}`;
     el.style.translate = `${s.x}px ${s.y}px`;
+    el.style.scale = 1 + SWELL * heat(`star:${it.key}`);
     // The one at the top is open in the middle, so its label steps aside.
     el.style.opacity = s.alpha * Math.min(1, Math.max(0, Math.abs(it.off) * 2 - 0.4));
     el.style.setProperty('--r', `${s.r}px`);
@@ -251,7 +266,7 @@ function placeItems(placed, n) {
 }
 
 function refreshInner() {
-  systems[0].sync(pages);
+  for (const s of systems) s.sync?.(pages);
   if (!here) return;
   const key = landed;
   list = here.items();
@@ -275,20 +290,25 @@ function land() {
   innerEl.classList.toggle('paged', isPage);
   const content = here.centre(it);
   if (centre.firstChild !== content) centre.replaceChildren(content);
+  const under = isPage ? here.bar?.(it) : null;
+  if (bar.firstChild !== (under || null)) bar.replaceChildren(...(under ? [under] : []));
   for (const f of pages.children) f.classList.toggle('on', f === it?.frame);
   if (fresh) here.open(it);
   shape();
   if (!running.size) draw();
 }
 function shape() {
-  const { cx, ring, page, u } = g;
+  const { cx, ring, page, pod, u } = g;
   innerEl.style.setProperty('--u', `${u}px`);
   const w = ring.hw * 1.44, t = ring.hh * 0.74;
   Object.assign(centre.style, { left: `${cx - w / 2}px`, top: `${ring.cy - t}px`, width: `${w}px`, height: `${t * 2}px` });
   Object.assign(pages.style, { left: `${cx - page.hw}px`, top: `${page.cy - page.hh}px`, width: `${page.hw * 2}px`, height: `${page.hh * 2}px` });
-  const paged = innerEl.classList.contains('paged');
-  where.style.top = `${paged ? page.cy + page.hh + 14 * u : ring.cy - ring.hh + 26 * u}px`;
-  homeBtn.style.top = `${paged ? page.cy + page.hh + 36 * u : ring.cy + ring.hh - 62 * u}px`;
+  // Under a page, the name, the system's own bar and the clock share one line above the controls.
+  const paged = innerEl.classList.contains('paged'), wide = bar.firstChild ? page.hw * 1.3 : 0;
+  const line = (page.cy + page.hh + pod.cy - pod.h / 2) / 2;
+  Object.assign(where.style, { left: `${paged ? cx - wide / 2 - 14 * u : cx}px`, top: `${paged ? line : ring.cy - ring.hh + 26 * u}px` });
+  Object.assign(homeBtn.style, { left: `${paged ? cx + wide / 2 : cx}px`, top: `${paged ? line : ring.cy + ring.hh - 62 * u}px` });
+  Object.assign(bar.style, { left: `${cx - wide / 2}px`, top: `${line}px`, width: `${wide}px` });
 }
 
 function spinTo(key) {
@@ -314,6 +334,8 @@ function go(id, key) {
   }
   const sys = systems.find((s) => s.id === id);
   if (!sys) return;
+  // Something to start on, such as a search, rather than something already on the orbit.
+  if (key && typeof key === 'object') key = sys.enter?.(key);
   const from = here;
   if (from !== sys) { from?.open(null); landed = null; }
   here = sys;
@@ -367,7 +389,7 @@ function leanTo(v) {
 }
 
 addEventListener('wheel', (e) => {
-  if (e.ctrlKey || overlay.className) return;
+  if (e.ctrlKey || overlay.className || e.target.closest?.('#controls')) return;
   // Inside the middle, scrolling reads; anywhere else, it turns.
   const box = here && e.target.closest?.('.letter, .thread, textarea, .scroll');
   if (box && box.scrollHeight > box.clientHeight + 1) return;
@@ -384,7 +406,7 @@ addEventListener('wheel', (e) => {
 const DRAG = 90;
 let grip = null;
 addEventListener('pointerdown', (e) => {
-  if (e.button || overlay.className || e.target.closest?.('.centre, .pages, .core')) return;
+  if (e.button || overlay.className || e.target.closest?.('.centre, .pages, .core, .bar, #controls')) return;
   grip = { x: e.clientX, y: e.clientY, sum: 0, moved: false };
 });
 addEventListener('pointermove', (e) => {
@@ -454,16 +476,23 @@ onEvent('data', ({ key: k, value, error }) => {
 onEvent('shown', () => { tick(); if (!here) ask.input.focus(); });
 onEvent('key', (k) => { if (k === 'k') openSearch(); });
 
-function redraw() { buildHome(); refreshInner(); if (!running.size) draw(); }
+function redraw() { buildHome(); refreshInner(); controls.render(); if (!running.size) draw(); }
 watch(redraw);
 let sizing;
-addEventListener('resize', () => { cancelAnimationFrame(sizing); sizing = requestAnimationFrame(() => { g = geometry(innerWidth, innerHeight); sky.size(g); if (here) door = homeSpot(g, slotOf(here) - turn); redraw(); shape(); }); });
+addEventListener('resize', () => { cancelAnimationFrame(sizing); sizing = requestAnimationFrame(() => { g = geometry(innerWidth, innerHeight); sky.size(g); placeControls(); if (here) door = homeSpot(g, slotOf(here) - turn); redraw(); shape(); }); });
 setInterval(() => { if (!document.hidden) { tick(); if (!here && !running.size) redraw(); } }, 20000);
+
+function placeControls() {
+  const { pod, u } = g, el = $('controls');
+  el.style.setProperty('--u', `${u}px`);
+  Object.assign(el.style, { left: `${pod.cx}px`, top: `${pod.cy + pod.h / 2}px` });
+}
 
 const boot = await call('boot');
 Object.assign(state, { settings: boot.settings, topics: boot.topics, isMac: boot.isMac });
 await document.fonts.load('13px "Mona Sans"').catch(() => {});
 sky.size(g);
+placeControls();
 innerEl.inert = true;
 await call('loaded');
 changed();
