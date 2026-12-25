@@ -1,0 +1,20 @@
+{
+  "name": "commander",
+  "productName": "Commander",
+  "version": "0.1.0",
+  "description": "A command center for your Mac, on one orbit.",
+  "main": "src/main/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "demo": "electron scripts/demo.js",
+    "test": "node --test test/*.test.*js",
+    "preview": "node scripts/preview.mjs",
+    "build": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2",
+    "esbuild": "^0.28.2"
+  }
+}

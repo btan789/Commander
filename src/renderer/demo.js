@@ -1,0 +1,92 @@
+// Sample data, used only by `npm run demo` and the browser preview. The real app never shows it.
+const now = Date.now();
+const MIN = 60000;
+const HR = 60 * MIN;
+const today = (h, m = 0) => new Date(now).setHours(h, m, 0, 0);
+const day = (n, h, m = 0) => { const d = new Date(now); d.setDate(d.getDate() + n); return d.setHours(h, m, 0, 0); };
+
+const mail = [
+  ['m1', 'Priya Raman', 'priya@northwind.dev', 'Heat shield numbers for this afternoon', 9, true, 'Hi,\n\nThe last thermal run finished overnight. Peak came in at 1,412°, about 3% under the limit, so we have margin but not a lot of it.\n\nI’d like to walk through the shoulder region together at the review. The full table is in the shared folder.\n\nPriya'],
+  ['m2', 'Tomás Ferreira', 'tomas@northwind.dev', 'Supplier quote came back lower', 150, true, 'Good news on the titanium quote: 11% under what we budgeted, with a six-week lead time.\n\nIf you’re happy, I’ll confirm on Monday.\n\nTomás'],
+  ['m3', 'City Library', 'holds@library.example', 'Your hold is ready to collect', 1500, false, 'The Order of Time is waiting for you at the front desk. We’ll keep it for seven days.'],
+  ['m4', 'Hana Sato', 'hana@fieldnotes.example', 'Photos from the ridge walk', 3100, false, 'Finally went through them! The one of you and the marmot is a keeper.\n\nHana'],
+].map(([ref, from, address, subject, m, unread, body]) => ({ id: `mail:${ref}`, ref, kind: 'mail', from, address, subject, text: '', ts: now - m * MIN, unread, body }));
+
+const texts = [
+  { ref: 1, from: 'Maya Lindqvist', address: '+4670000001', m: 3, unread: true, thread: [['them', 'are you still good for the climb tonight?'], ['me', 'yes! 6:30 at the wall?'], ['them', 'perfect. bringing the spare harness']] },
+  { ref: 2, from: 'Dad', address: '+4670000002', m: 65, unread: false, thread: [['them', 'Found your old telescope in the attic'], ['me', 'no way. does it still focus?'], ['them', 'Better than my eyes do']] },
+  { ref: 3, from: 'Priya Raman', address: 'priya@northwind.dev', m: 420, unread: false, thread: [['me', 'how did the thermal run go?'], ['them', 'Still cooking, will email you in the morning']] },
+].map((t) => ({ id: `im:${t.ref}`, ref: t.ref, guid: `demo-${t.ref}`, kind: 'imessage', from: t.from, address: t.address, subject: '', text: t.thread.at(-1)[1], ts: now - t.m * MIN, unread: t.unread, thread: t.thread.map(([w, text], i) => ({ id: i, mine: w === 'me', text, from: w === 'me' ? '' : t.from, ts: now - (t.m + (t.thread.length - i - 1) * 4) * MIN })) }));
+
+const events = [
+  ['Stand-up', today(9, 30), 0.5, '', [], ''],
+  ['Heat shield review', today(14), 1, 'Room 4', [['Priya Raman', 'priya@northwind.dev'], ['Tomás Ferreira', 'tomas@northwind.dev']], 'https://meet.google.com/abc-defg-hij'],
+  ['Climb with Maya', today(18, 30), 2, 'The Wall, Södermalm', [], ''],
+  ['Titanium supplier call', day(1, 10), 0.75, '', [['Tomás Ferreira', 'tomas@northwind.dev']], 'https://zoom.us/j/123456'],
+  ['Dentist', day(1, 15, 30), 0.5, 'Odenplan 4', [], ''],
+  ['Launch window planning', day(3, 11), 1.5, 'Room 2', [['Priya Raman', 'priya@northwind.dev']], ''],
+].map(([title, start, hrs, location, people, join], i) => ({ id: `e${i}`, title, start, end: start + hrs * HR, allDay: false, location, calendar: 'Work', url: '', join, people: people.map(([name, address]) => ({ name, address })) }));
+
+const app = (name, pid) => ({ name, path: `/Applications/${name}.app`, icon: '', pid });
+let running = [app('Finder', 1), app('Safari', 2), app('Notes', 3), app('Figma', 4), app('Terminal', 5), app('Music', 6)];
+const installed = ['Calculator', 'Calendar', 'Figma', 'Finder', 'Maps', 'Music', 'Notes', 'Photos', 'Podcasts', 'Preview', 'Reminders', 'Safari', 'System Settings', 'Terminal', 'Voice Memos', 'Xcode'].map((n) => app(n));
+
+const daily = [310, 540, 120, 0, 880, 1240, 960, 430, 210, 720, 1510, 1080, 640, 1184].map((k, i) => ({ ts: day(i - 13, 0), tokens: k * 1000 }));
+const ai = {
+  found: true, today: 1184000, cachedToday: 9630000, last5h: 412000, days: daily,
+  models: [
+    { model: 'Claude Opus', tool: 'Claude Code', tokens: 742000 },
+    { model: 'Claude Haiku', tool: 'Claude Code', tokens: 268000 },
+    { model: 'GPT Codex', tool: 'Codex', tokens: 174000 },
+  ],
+  windows: [{ label: 'Codex, 5 hours', percent: 34, resets: now + 2.2 * HR }, { label: 'Codex, 7 days', percent: 61, resets: now + 74 * HR }],
+};
+
+const weather = {
+  now: 14, code: 2, high: 17, low: 8, sunrise: 372, sunset: 1158,
+  hours: Array.from({ length: 24 }, (_, i) => ({ hour: i, temp: Math.round(12 - 5 * Math.cos(((i - 3) / 24) * Math.PI * 2)), rain: [0, 0, 0, 5, 10, 10, 5, 0, 0, 5, 10, 15, 20, 30, 35, 55, 70, 85, 75, 60, 40, 30, 10, 5][i], code: i > 14 && i < 20 ? 61 : 2 })),
+};
+
+weather.now = weather.hours[new Date(now).getHours()].temp;
+
+const topics = [
+  { id: 't1', title: 'Ablative heat shield materials', notes: 'PICA vs cork phenolic\n\nCork is a third of the cost but chars unevenly above 1,300°.\nAsk Priya about the shoulder region.\n', tabs: [{ url: 'https://en.wikipedia.org/wiki/Atmospheric_entry', title: 'Atmospheric entry' }, { url: 'https://www.google.com/search?q=PICA+vs+cork', title: 'PICA vs cork' }], updated: now - 5 * HR },
+  { id: 't2', title: 'Restoring an old telescope', notes: 'Mirror can be re-silvered at home.\n', tabs: [{ url: 'https://en.wikipedia.org/wiki/Newtonian_telescope', title: 'Newtonian telescope' }], updated: now - 50 * HR },
+];
+
+const settings = { setupDone: true, place: { name: 'Stockholm', region: 'Sweden', lat: 59.3, lon: 18.1 }, units: 'celsius', mail: true, messages: true, calendar: true, services: [], searchEngine: 'google', assistant: 'claude', hotkey: 'Alt+Space', takeover: false, openAtLogin: false };
+const system = { battery: { percent: 82, charging: false }, volume: { level: 40, muted: false }, wifi: true, dark: true };
+
+export function demoBridge() {
+  let emit = () => {};
+  const push = (key, value) => emit({ key, value: structuredClone(value) });
+  const quiet = async () => {};
+  const api = {
+    boot: async () => ({ settings, topics, isMac: true, version: 'preview' }),
+    loaded: async () => {
+      for (const [k, v] of Object.entries({ weather, ai, mail, messages: texts, calendar: events, running, system, installed })) push(k, v);
+    },
+    refresh: quiet,
+    settings: async (p) => Object.assign(settings, p),
+    topics: quiet,
+    findPlace: async (name) => [{ name, region: 'Sample result', lat: 0, lon: 0 }],
+    readMail: async (ref) => { const m = mail.find((x) => x.ref === ref); m.unread = false; push('mail', mail); return m.body; },
+    replyMail: async () => { throw new Error('In the Mac app, this opens a reply in Mail.'); },
+    readThread: async (ref) => { const t = texts.find((x) => x.ref === ref); if (t.unread) { t.unread = false; push('messages', texts); } return structuredClone(t.thread); },
+    sendMessage: async (guid, text) => { const t = texts.find((x) => x.guid === guid); t.thread.push({ id: t.thread.length, mine: true, text, from: '', ts: Date.now() }); t.text = `You: ${text}`; t.ts = Date.now(); push('messages', texts); },
+    openApp: async (p) => { const a = installed.find((x) => x.path === p); if (!running.some((x) => x.path === p)) { running = [...running, { ...a, pid: Date.now() }]; push('running', running); } throw new Error(`In the Mac app, this opens ${a.name}.`); },
+    quitApp: async (pid) => { running = running.filter((a) => a.pid !== pid); push('running', running); },
+    findFiles: async (q) => ['Thermal run 14.numbers', 'Launch checklist.pdf', 'Ridge walk.jpg'].filter((n) => n.toLowerCase().includes(q.toLowerCase())).map((name) => ({ name, path: `/${name}`, folder: '~/Documents' })),
+    setVolume: async (n) => { system.volume = { level: Number(n), muted: false }; push('system', system); },
+    setWifi: async (v) => { system.wifi = v; push('system', system); },
+    setDark: async (v) => { system.dark = v; push('system', system); },
+  };
+  return {
+    demo: true,
+    call: async (name, ...args) => {
+      if (!api[name]) return { error: 'This works in the Mac app, not in the preview.' };
+      try { return { value: await api[name](...args) }; } catch (e) { return { error: e.message }; }
+    },
+    on: (name, fn) => { if (name === 'data') emit = fn; },
+  };
+}
