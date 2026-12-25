@@ -2,6 +2,7 @@ import { h, fill, time, until, weatherLine, compact, modelName } from './util.js
 import { state, watch, changed, call, act, onEvent, eventsOn, isDemo } from './state.js';
 import { createSky, dayAngle, minuteOf, still } from './sky.js';
 import { geometry, homeSpot, spot, offset, clampTo, indexAt, wraps } from './orbit.js';
+import { createNotch } from './notch.js';
 import { createCommand } from './command.js';
 import { createMessages } from './systems/messages.js';
 import { disc, brightness } from './shared.js';
@@ -71,13 +72,13 @@ function frame(t) {
 }
 
 function draw() {
-  for (const s of scene.systems) Object.assign(s, homeSpot(g, slotOf(s.sys) - turn));
+  for (const s of scene.systems) Object.assign(s, homeSpot(g, slotOf(s.sys) - turn - lean));
   const z = 1 + p * 2.4;
   const cam = { x: g.W / 2 + (door.x - g.W / 2) * p, y: g.H / 2 + (door.y - g.H / 2) * p, z };
   const near = { x: g.W / 2 + (door.x - cam.x) * z, y: g.H / 2 + (door.y - cam.y) * z };
   const iz = 0.16 + 0.84 * p;
   const n = list.length;
-  const placed = list.map((it, i) => ({ ...it, off: offset(i, pos, n) })).filter((it) => Math.abs(it.off) < 5);
+  const placed = list.map((it, i) => ({ ...it, off: offset(i, pos + lean, n) })).filter((it) => Math.abs(it.off) < 5);
   const homeA = Math.max(0, 1 - p * 1.8), innerA = Math.max(0, (p - 0.25) / 0.75);
   sky.draw({ home: { scene: { ...scene, hot }, cam, alpha: homeA, reveal }, inner: { scene: { items: placed, n, q }, x: near.x, y: near.y, z: iz, alpha: innerA } });
 
@@ -193,7 +194,7 @@ function refreshInner() {
   list = here.items();
   if (key) {
     const i = list.findIndex((x) => x.key === key);
-    if (i >= 0 && !running.has('spin') && !spinning) pos = i;
+    if (i >= 0 && !running.has('spin')) pos = i;
   }
   pos = clampTo(pos, list.length);
   where.textContent = here.title;
@@ -235,6 +236,7 @@ function spinTo(key) {
 
 function go(id, key) {
   closeOverlay();
+  clearTimeout(opening);
   if (id === 'home') {
     if (!here) return;
     here.open(null);
@@ -263,10 +265,42 @@ function go(id, key) {
   animate('fly', from ? 0.3 : p, 1, 640, (v) => { p = v; });
 }
 
-/* ---------- turning the orbit ---------- */
+/* ---------- turning the orbit: a dial with notches ---------- */
 
-let spinning = false, settle = 0, lock = 0;
-const STEP = 130; // how far to scroll for one place
+const notch = createNotch();
+const NOTCH = 240; // ms for one place
+const DWELL = 260; // ms at rest before a system opens
+let lock = 0, easeBack = 0;
+let lean = 0;
+
+function step(d) {
+  leanTo(0);
+  if (here) {
+    const n = list.length;
+    if (!n) return;
+    const to = clampTo(Math.round(running.get('spin')?.to ?? pos) + d, n);
+    animate('spin', pos, to, NOTCH, (v) => { pos = v; }, () => { if (wraps(n)) pos = indexAt(pos, n); land(); });
+  } else {
+    clearTimeout(opening);
+    const to = Math.round(running.get('turn')?.to ?? turn) + d;
+    animate('turn', turn, to, NOTCH, (v) => { turn = v; }, () => { opening = setTimeout(openTop, DWELL); });
+  }
+}
+let opening = 0;
+function openTop() {
+  const slot = ((Math.round(turn) % 7) + 7) % 7;
+  turn = slot > 3 ? slot - 7 : slot;
+  if (!here && slot) { lock = performance.now() + 640; go(systems[slot - 1].id); }
+}
+
+// Leaning on the dial moves it a little; it springs back if you don't push through.
+function leanTo(v) {
+  clearTimeout(easeBack);
+  running.delete('lean');
+  lean = v;
+  if (v) easeBack = setTimeout(() => animate('lean', lean, 0, 160, (x) => { lean = x; }), 120);
+  if (!frameId) frameId = requestAnimationFrame(frame);
+}
 
 addEventListener('wheel', (e) => {
   if (e.ctrlKey || overlay.className) return;
@@ -275,45 +309,31 @@ addEventListener('wheel', (e) => {
   if (box && box.scrollHeight > box.clientHeight + 1) return;
   if (e.target.closest?.('.results')) return;
   e.preventDefault();
-  const now = performance.now();
-  // A trackpad keeps gliding after your fingers lift; don't let that carry into the next orbit.
-  if (now < lock) { lock = now + 160; return; }
-  const d = (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * (e.deltaMode ? 16 : 1);
-  turnBy(Math.max(-0.6, Math.min(0.6, d / STEP)));
+  const d = (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * (e.deltaMode ? 40 : 1);
+  const s = notch.feed(d, e.timeStamp);
+  // The flick that opened a system must not also turn the orbit inside it.
+  if (performance.now() < lock) return;
+  if (s) step(s); else leanTo(notch.lean * 0.12);
 }, { passive: false });
 
-function turnBy(move) {
-  spinning = true;
-  clearTimeout(settle);
-  if (here) {
-    running.delete('spin');
-    pos = clampTo(pos + move, list.length);
-    settle = setTimeout(rest, 150);
-  } else {
-    running.delete('turn');
-    turn += move;
-    settle = setTimeout(restHome, 220);
-  }
-  if (!frameId) frameId = requestAnimationFrame(frame);
-}
-
-// Dragging the sky turns it too, for a mouse or a touchscreen.
+// Dragging the sky turns it too, for a mouse or a touchscreen: one place for each stretch of drag.
+const DRAG = 90;
 let grip = null;
 addEventListener('pointerdown', (e) => {
   if (e.button || overlay.className || e.target.closest?.('.centre, .pages, .core')) return;
-  grip = { x: e.clientX, y: e.clientY, moved: false };
+  grip = { x: e.clientX, y: e.clientY, sum: 0, moved: false };
 });
 addEventListener('pointermove', (e) => {
   if (!grip) return;
   const dx = e.clientX - grip.x, dy = e.clientY - grip.y;
-  if (!grip.moved && Math.hypot(dx, dy) < 6) return;
+  if (!grip.moved && Math.hypot(dx, dy) < 8) return;
   grip.moved = true;
   document.body.classList.add('turning');
-  // The orbit follows the hand: pulling the right side up turns it anticlockwise, like scrolling down.
-  const right = e.clientX > g.cx, below = e.clientY > g.H / 2;
-  turnBy(((right ? -dy : dy) + (below ? dx : -dx)) / 260);
-  clearTimeout(settle);
+  // The orbit follows the hand around the middle.
+  const rx = e.clientX - g.cx, ry = e.clientY - g.H / 2, r = Math.hypot(rx, ry) || 1;
+  grip.sum -= (dy * rx - dx * ry) / r;
   Object.assign(grip, { x: e.clientX, y: e.clientY });
+  if (Math.abs(grip.sum) >= DRAG) { step(Math.sign(grip.sum)); grip.sum = 0; } else leanTo((grip.sum / DRAG) * 0.2);
 });
 const release = () => {
   if (!grip) return;
@@ -324,24 +344,9 @@ const release = () => {
   const swallow = (e) => { e.stopPropagation(); e.preventDefault(); };
   addEventListener('click', swallow, { capture: true, once: true });
   setTimeout(() => removeEventListener('click', swallow, { capture: true }), 50);
-  setTimeout(() => (here ? rest() : restHome()), 0);
 };
 addEventListener('pointerup', release);
 addEventListener('pointercancel', release);
-
-function rest() {
-  spinning = false;
-  const to = clampTo(Math.round(pos), list.length);
-  animate('spin', pos, to, 200, (v) => { pos = v; }, () => { if (wraps(list.length)) pos = indexAt(pos, list.length); land(); });
-}
-function restHome() {
-  spinning = false;
-  const to = Math.round(turn), slot = ((to % 7) + 7) % 7;
-  animate('turn', turn, to, 220, (v) => { turn = v; }, () => {
-    turn = slot > 3 ? slot - 7 : slot;
-    if (slot) { lock = performance.now() + 700; go(systems[slot - 1].id); }
-  });
-}
 
 /* ---------- search from anywhere, keys, data ---------- */
 
@@ -363,10 +368,6 @@ function closeOverlay() {
   if (back?.isConnected) back.focus();
 }
 
-function step(d) {
-  if (here) { const n = list.length; if (n) { const to = clampTo(Math.round(running.get('spin')?.to ?? pos) + d, n); animate('spin', pos, to, 260, (v) => { pos = v; }, () => { if (wraps(n)) pos = indexAt(pos, n); land(); }); } }
-  else { turn += d * 0.51; restHome(); }
-}
 addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return openSearch(); }
   if (e.key === 'Escape') {

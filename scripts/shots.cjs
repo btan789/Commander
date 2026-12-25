@@ -16,20 +16,36 @@ const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     p.setDefaultTimeout(8000);
     p.on('console', (m) => m.type() === 'error' && console.log('console:', m.text()));
     p.on('pageerror', (e) => console.log('error:', e.stack));
-    await p.clock.install({ time: new Date(new Date().setHours(13, 12, 0, 0)) });
+    await p.clock.setFixedTime(new Date(new Date().setHours(13, 12, 0, 0)));
     await p.goto(`http://localhost:${srv.address().port}/`);
     await p.waitForSelector('body.ready');
-    await p.clock.runFor(1500);
+    await p.waitForTimeout(1500);
     const shot = (n) => p.screenshot({ path: `${out}/${w}-${n}.png` });
-    const spin = async (n) => { await p.mouse.move(20, h - 20); for (let i = 0; i < Math.abs(n) * 2; i++) { await p.mouse.wheel(0, Math.sign(n) * 65); await p.clock.runFor(20); } };
+    // One flick: a push, then the glide a trackpad adds after the fingers lift.
+    const flick = (dir) => p.evaluate(async (dir) => {
+      for (const d of [8, 20, 34, 40, 38, 33, 28, 24, 20, 17, 14, 11, 8, 6, 4, 3, 2, 1]) {
+        document.elementFromPoint(5, 5).dispatchEvent(new WheelEvent('wheel', { deltaY: dir * d, bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 12));
+      }
+    }, dir);
+    const at = () => p.evaluate(() => document.body.dataset.at);
+    const top = () => p.evaluate(() => document.querySelector('.centre h2')?.textContent);
     await shot('home');
-    await p.hover('[data-key="mail:m1"]'); await p.clock.runFor(50); await shot('home-hover');
-    await spin(1); await shot('home-turning'); await p.clock.runFor(520); await shot('flying'); await p.clock.runFor(1500);
-    console.log(w, 'turning one place opened', await p.evaluate(() => document.body.dataset.at));
+    await p.hover('[data-key="mail:m1"]'); await p.waitForTimeout(50); await shot('home-hover');
+    await flick(1); await p.waitForTimeout(1500);
+    if ((await at()) !== 'messages') throw new Error(`${w}: one flick opened ${await at()}`);
     await shot('messages-1');
-    await spin(1); await p.clock.runFor(900); await shot('messages-2');
-    await p.click('.star[data-key="svc:slack"]'); await p.clock.runFor(1200); await shot('messages-slack');
-    await p.keyboard.press('Escape'); await p.clock.runFor(1200); await shot('home-back');
+    const first = await top();
+    await flick(1); await p.waitForTimeout(700); await shot('messages-2');
+    const second = await top();
+    await flick(-1); await p.waitForTimeout(700);
+    if (second === first || (await top()) !== first) throw new Error(`${w}: a flick each way went ${first}, ${second}, ${await top()}`);
+    await p.click('.star[data-key="svc:slack"]'); await p.waitForTimeout(1200); await shot('messages-slack');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(1200); await shot('home-back');
+    // Two flicks pass the first system without opening it.
+    await flick(1); await flick(1); await p.waitForTimeout(1500);
+    if ((await at()) !== 'day') throw new Error(`${w}: two flicks opened ${await at()}`);
+    console.log(w, 'turning works');
   }));
   await b.close(); srv.close();
 })().catch((e) => { console.error(e); process.exit(1); });
