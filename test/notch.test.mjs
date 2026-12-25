@@ -53,3 +53,24 @@ test('a long steady scroll keeps going, slowly', () => {
   const steps = play(createNotch(), Array(120).fill(12).map((v, i) => v + (i % 3)))[0];
   assert.ok(steps >= 3 && steps <= 6, String(steps));
 });
+
+test('a stuttering Mac does not turn one flick into two', () => {
+  let seed = 7;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let run = 0; run < 3000; run++) {
+    const n = createNotch();
+    const every = 8 + rand() * 45;
+    let t = 0, steps = 0;
+    for (const d of flick(14 + rand() * 300, 0.85 + rand() * 0.12, 1, 2 + Math.floor(rand() * 7))) {
+      t += every * (0.4 + rand() * 1.2) + (rand() < 0.08 ? rand() * 330 : 0);
+      steps += n.feed(d, t);
+    }
+    assert.equal(steps, 1, `run ${run}, about ${Math.round(every)} ms apart`);
+  }
+});
+
+test('a gentle flick counts even when the last glide was cut short', () => {
+  const n = createNotch();
+  const [a, t] = play(n, flick(60, 0.95).slice(0, 25));
+  assert.equal(a + play(n, flick(34, 0.9), t + 200)[0], 2);
+});
