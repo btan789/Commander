@@ -57,12 +57,13 @@ test('a long steady scroll keeps going, slowly', () => {
 test('a stuttering Mac does not turn one flick into two', () => {
   let seed = 7;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // Stalls stay under 400 ms: a longer pause really is a new flick.
   for (let run = 0; run < 3000; run++) {
     const n = createNotch();
     const every = 8 + rand() * 45;
     let t = 0, steps = 0;
     for (const d of flick(14 + rand() * 300, 0.85 + rand() * 0.12, 1, 2 + Math.floor(rand() * 7))) {
-      t += every * (0.4 + rand() * 1.2) + (rand() < 0.08 ? rand() * 330 : 0);
+      t += every * (0.4 + rand() * 1.2) + (rand() < 0.08 ? rand() * 300 : 0);
       steps += n.feed(d, t);
     }
     assert.equal(steps, 1, `run ${run}, about ${Math.round(every)} ms apart`);
