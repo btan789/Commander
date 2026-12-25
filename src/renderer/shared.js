@@ -1,8 +1,16 @@
 import { h, time, dayName } from './util.js';
 
+// Short enough to sit beside a title: a time today, a weekday this week, then a date.
+const when = (ts) => {
+  const day = dayName(ts);
+  if (day === 'Today') return time(ts);
+  if (/^To|^Yes/.test(day)) return day.toLowerCase();
+  return new Date(ts).toLocaleDateString([], Math.abs(ts - Date.now()) < 6 * 86400000 ? { weekday: 'long' } : { day: 'numeric', month: 'long' });
+};
+
 export function relatedRow(list, go) {
   if (!list.length) return null;
-  return h('p', { class: 'related' }, 'Connected to ', list.slice(0, 2).map((r, i) => [i ? ' and ' : '', h('button', { onclick: () => go(r.view, r.key) }, r.start ? `${r.title}, ${dayName(r.start).replace(/^To/, 'to')} at ${time(r.start)}` : r.note && r.view === 'messages' ? `${r.note}: ${r.title}` : r.title)]));
+  return h('p', { class: 'related' }, 'Connected to ', list.slice(0, 2).map((r, i) => [i ? ' and ' : '', h('button', { onclick: () => go(r.view, r.key) }, r.start ? `${r.title}, ${when(r.start)}` : r.note && r.view === 'messages' ? `${r.note}: ${r.title}` : r.title)]));
 }
 
 export const disc = (a) => (a.icon ? h('img', { class: 'icon', src: a.icon, alt: '', draggable: 'false' }) : h('span', { class: 'icon disc', 'aria-hidden': 'true' }, a.name[0]));

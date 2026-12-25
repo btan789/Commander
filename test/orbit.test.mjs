@@ -27,3 +27,22 @@ test('nothing on the orbit covers the middle, on any common screen', () => {
     }
   }
 });
+
+test('bodies fit the window and never touch each other or the middle', () => {
+  const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r;
+  const inWindow = (g, b) => Math.min(b.x, b.y, g.W - b.x, g.H - b.y) - b.r;
+  for (const [w, h] of [[1280, 720], [1280, 800], [1440, 900], [1512, 982], [1920, 1080], [2560, 1440], [3440, 1440]]) {
+    const g = geometry(w, h);
+    const ring = { x: g.cx, y: g.home.cy, r: g.home.R + g.home.band / 2 }, open = { x: g.cx, y: g.ring.cy, r: g.ring.R };
+    const check = (list, middle, name) => list.forEach((a, i) => {
+      assert.ok(inWindow(g, a) > 4, `${name} ${w}x${h} body ${i} leaves the window`);
+      if (middle) assert.ok(apart(a, middle) > 8, `${name} ${w}x${h} body ${i} touches the middle`);
+      list.slice(i + 1).forEach((b, j) => assert.ok(apart(a, b) > 6, `${name} ${w}x${h} bodies ${i} and ${i + 1 + j} touch`));
+    });
+    check([1, 2, 3, 4, 5, 6].map((k) => homeSpot(g, k)), ring, 'home');
+    for (const n of [2, 3, 4, 5, 6, 7, 8, 9]) check(Array.from({ length: n }, (_, i) => spot(g, offset(i, 0, n), n, 0)), open, `ring of ${n}`);
+    const page = Array.from({ length: 9 }, (_, i) => spot(g, offset(i, 0, 9), 9, 1)).slice(1);
+    check(page, null, 'page');
+    for (const b of page) assert.ok(Math.abs(b.x - g.cx) - b.r > g.page.hw + 4, `page ${w}x${h}`);
+  }
+});

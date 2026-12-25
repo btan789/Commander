@@ -120,7 +120,7 @@ export function createMessages({ go }) {
       const all = inbox(), n = all.filter((m) => m.unread).length;
       const on = state.settings.mail || state.settings.messages || state.settings.services?.length;
       return { note: !on ? 'Connect your accounts' : n ? `${n} unread` : (state.errors.mail || state.errors.messages) && !all.length ? 'Needs permission' : all.length ? 'All caught up' : '', alert: n > 0,
-        moons: [...all.filter((m) => m.unread), ...all.filter((m) => !m.unread)].slice(0, 7).map((m) => ({ key: m.id, label: m.subject ? `${m.from}: ${m.subject}` : `${m.from}: ${m.text}`, r: m.unread ? 5 : 3, v: m.unread ? 255 : brightness(m.ts), bright: m.unread })) };
+        moons: [...all.filter((m) => m.unread), ...all.filter((m) => !m.unread)].slice(0, 7).map((m, i) => ({ key: m.id, row: i < 3 && { text: m.from, more: i === 0 && (m.subject || m.text), lead: i === 0 }, label: m.subject ? `${m.from}: ${m.subject}` : `${m.from}: ${m.text}`, r: m.unread ? 5 : 3, v: m.unread ? 255 : brightness(m.ts), bright: m.unread })) };
     },
   };
 }

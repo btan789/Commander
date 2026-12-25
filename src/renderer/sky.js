@@ -1,4 +1,5 @@
-// Everything on the canvas: the galaxy, the 24-hour ring, the systems around it, and the ring you open.
+// The galaxy, and everything on the canvas in front of it: the 24-hour ring, the bodies around it, and the one you open.
+import { loadGalaxy, drawBackdrop } from './galaxy.js';
 import { spot } from './orbit.js';
 
 const TAU = Math.PI * 2;
@@ -11,42 +12,37 @@ const mix = (a, b, t) => a + (b - a) * t;
 export const dayAngle = (min) => (min / 1440) * TAU + Math.PI / 2;
 export const minuteOf = (ts) => { const d = new Date(ts); return d.getHours() * 60 + d.getMinutes(); };
 
+const BLEED = 24; // drawn past each edge, for when the view leans over
+
 export function createSky(canvas) {
   const ctx = canvas.getContext('2d');
-  let g, dust, dpr;
+  let g, dpr, back, place = '';
 
-  function rand(seed) { return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646; }
-
-  function drawDust() {
-    const { W, H } = g;
-    dust = document.createElement('canvas');
-    dust.width = W * dpr; dust.height = H * dpr;
-    const d = dust.getContext('2d');
-    d.scale(dpr, dpr);
-    const { cx, cy } = g.home;
-    const S = H * 0.4;
-    const r = rand(20813);
-    const arm = (rad, k) => k * Math.PI + Math.log(rad / S + 0.6) * 2.7;
-    const at = (a, rad) => { const x = Math.cos(a) * rad, y = Math.sin(a) * rad * 0.62; return [cx + x * 0.96 - y * 0.28, cy + x * 0.28 + y * 0.96]; };
-    for (let i = 0; i < 70; i++) {
-      const t = (i >> 1) / 35, rad = S * (0.75 + t * 2.1), s = S * (0.34 + t * 0.3);
-      const [x, y] = at(arm(rad, i % 2), rad);
-      const f = d.createRadialGradient(x, y, 0, x, y, s);
-      f.addColorStop(0, grey(255, 0.028 * (1 - t * 0.6)));
-      f.addColorStop(1, grey(255, 0));
-      d.fillStyle = f;
-      d.fillRect(x - s, y - s, s * 2, s * 2);
-    }
-    for (let i = 0; i < 9500; i++) {
-      const t = r() ** 0.8, rad = S * (0.55 + t * 2.6);
-      const [x, y] = at(arm(rad, i % 2) + (r() + r() + r() - 1.5) * (0.3 + t * 0.22), rad);
-      d.fillStyle = grey(140 + Math.floor(r() * 115), 0.06 + r() ** 2.4 * 0.5 * (1.15 - t * 0.6));
-      d.beginPath(); d.arc(x, y, 0.4 + r() ** 5 * 1.3, 0, TAU); d.fill();
-    }
-    for (let i = 0; i < 420; i++) {
-      d.fillStyle = grey(255, 0.08 + r() ** 3 * 0.5);
-      d.beginPath(); d.arc(r() * W, r() * H, 0.35 + r() ** 6 * 1.1, 0, TAU); d.fill();
-    }
+  // The galaxy is a layer of its own, so turning the orbit never has to paint it again.
+  async function hang() {
+    const mine = g;
+    const galaxy = await loadGalaxy();
+    if (mine !== g) return; // the window changed size meanwhile
+    const next = drawBackdrop(galaxy, g, dpr, BLEED);
+    next.className = back ? 'galaxy' : 'galaxy first';
+    Object.assign(next.style, { width: `${g.W + BLEED * 2}px`, height: `${g.H + BLEED * 2}px`, transform: `translate(${-BLEED}px, ${-BLEED}px)` });
+    if (back) back.replaceWith(next); else canvas.before(next);
+    back = next;
+    place = '';
+    if (last) moveBack(last);
+  }
+  let last = null;
+  function moveBack(f) {
+    last = f;
+    if (!back) return;
+    const { cam } = f.home, { W, H } = g;
+    // The far galaxy moves less than what's in front of it, and steps back while you read.
+    const k = 1 + (cam.z - 1) * 0.12, shift = (size, at) => size / 2 - (size / 2 + (at - size / 2) * 0.3 + BLEED) * k;
+    const to = `translate(${shift(W, cam.x)}px, ${shift(H, cam.y)}px) scale(${k})`;
+    if (to === place) return;
+    place = to;
+    back.style.transform = to;
+    back.style.opacity = mix(0.85, 0.4, f.inner.alpha);
   }
 
   function glow(x, y, r, rgb, a) {
@@ -57,107 +53,125 @@ export function createSky(canvas) {
     ctx.fillStyle = f;
     ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
   }
-  function dot(x, y, r, v, bright) {
-    glow(x, y, r * (bright ? 4.6 : 3), `${v} ${v} ${v}`, bright ? 0.75 : 0.32);
-    ctx.fillStyle = grey(v);
-    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+  // A solid round body, lit along the edge that faces the light.
+  const LOOKS = {
+    rest: ['#141414', 0.6, 0.24, 1], hot: ['#1f1f1f', 0.95, 0.7, 2],
+    read: ['#121212', 0.4, 0.24, 1], fresh: ['#2a2a2a', 1, 0.9, 2.5],
+  };
+  function body(x, y, r, look, lx, ly) {
+    const [fill, lit, edge, line] = LOOKS[look], w = line * g.u;
+    const a = Math.atan2(ly - y, lx - x), k = r * 0.16, ox = x - Math.cos(a) * k, oy = y - Math.sin(a) * k;
+    disc(x, y, r, fill);
+    // Only the crescent is painted with light: the body, less the same circle pushed away from the light.
+    const f = ctx.createRadialGradient(ox, oy, r, ox, oy, r * 1.16);
+    f.addColorStop(0, grey(255, 0));
+    f.addColorStop(0.55, grey(255, lit * 0.24));
+    f.addColorStop(1, grey(255, lit));
+    ctx.fillStyle = f;
+    ctx.beginPath(); ctx.arc(x, y, r, a - 1.55, a + 1.55); ctx.arc(ox, oy, r, a + 1.4, a - 1.4, true); ctx.fill();
+    ctx.strokeStyle = grey(255, edge); ctx.lineWidth = w;
+    ctx.beginPath(); ctx.arc(x, y, r - w / 2, 0, TAU); ctx.stroke();
   }
+  function disc(x, y, r, style) { ctx.fillStyle = style; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); }
   function arc(cx, cy, R, a0, a1, w, style, cap = 'butt') {
     ctx.lineCap = cap; ctx.lineWidth = w; ctx.strokeStyle = style;
     ctx.beginPath(); ctx.arc(cx, cy, R, a0, a1); ctx.stroke();
   }
 
   function dayRing(s) {
-    const { cx, cy, R } = g.home;
+    const { cx, cy, R, band } = g.home, u = g.u;
     const w = s.weather;
     const rise = w ? w.sunrise : 360, set = w ? w.sunset : 1080;
-    arc(cx, cy, R, dayAngle(rise), dayAngle(set), 10, '#474747');
-    arc(cx, cy, R, dayAngle(set), dayAngle(rise + 1440), 10, '#1e1e1e');
+    disc(cx, cy, R, '#000');
+    arc(cx, cy, R, 0, TAU, band, '#1c1c1c');
+    arc(cx, cy, R, dayAngle(rise), dayAngle(set), band, '#4a4a4a');
+    // Rain falls inwards from the hours it's due.
     if (w) for (const x of w.hours) {
       if (x.rain < 20) continue;
-      const len = 3 + (x.rain / 100) * 13;
-      ctx.strokeStyle = grey(200, 0.25 + (x.rain / 100) * 0.55); ctx.lineWidth = 2; ctx.lineCap = 'round';
+      const from = R - band / 2 - 5 * u, len = (3 + (x.rain / 100) * 11) * u;
+      ctx.strokeStyle = grey(200, 0.3 + (x.rain / 100) * 0.55); ctx.lineWidth = 2 * u; ctx.lineCap = 'round';
       for (let k = 0; k < 3; k++) {
         const a = dayAngle(x.hour * 60 + 10 + k * 20), c = Math.cos(a), n = Math.sin(a);
-        ctx.beginPath(); ctx.moveTo(cx + c * (R + 10), cy + n * (R + 10)); ctx.lineTo(cx + c * (R + 10 + len), cy + n * (R + 10 + len)); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx + c * from, cy + n * from); ctx.lineTo(cx + c * (from - len), cy + n * (from - len)); ctx.stroke();
       }
     }
-    const now = Date.now();
+    const now = Date.now(), gap = (3 * u) / R;
     for (const e of s.events) {
-      const a0 = dayAngle(minuteOf(e.start)) + 0.022;
-      const a1 = Math.max(a0 + 0.01, dayAngle(minuteOf(e.start) + (e.end - e.start) / 60000) - 0.022);
-      arc(cx, cy, R, a0, a1, e.key === s.hot ? 13 : 8, e.end < now ? '#868686' : '#fff', 'round');
+      const a0 = dayAngle(minuteOf(e.start)), a1 = Math.max(a0 + 0.05, dayAngle(minuteOf(e.start) + (e.end - e.start) / 60000));
+      arc(cx, cy, R, a0 - gap, a1 + gap, band + 1, '#000');
+      arc(cx, cy, R, a0, a1, band + (e.key === s.hot ? 8 * u : 0), e.end < now ? '#8a8a8a' : '#fff');
     }
     const a = dayAngle(minuteOf(now)), x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R;
-    glow(x, y, 32, '224 17 95', 0.95);
-    ctx.fillStyle = RUBY;
-    ctx.beginPath(); ctx.arc(x, y, 8, 0, TAU); ctx.fill();
+    glow(x, y, 46 * u, '224 17 95', 0.7);
+    disc(x, y, band * 0.5 + 6 * u, '#000');
+    disc(x, y, band * 0.5 + 2 * u, RUBY);
   }
 
-  // Lines curl around the ring like spiral arms, so they never cross the middle.
+  // Lines fall in towards the ring, run round it and swing out again, so they never cross a body or the middle.
   function link(p, q, amount) {
-    const { cx, cy, rx, ry, R } = g.home;
-    const polar = (o) => [Math.atan2((o.y - cy) / ry, (o.x - cx) / rx), Math.hypot((o.x - cx) / rx, (o.y - cy) / ry)];
+    const { cx, cy, R, band } = g.home;
+    const polar = (o) => [Math.atan2(o.y - cy, o.x - cx), Math.hypot(o.x - cx, o.y - cy)];
     const [a0, r0] = polar(p), [a1, r1] = polar(q);
     const da = ((a1 - a0 + Math.PI * 3) % TAU) - Math.PI;
-    const both = Math.min(r0, r1) > (R / ry) * 1.12;
+    // The further it goes, the wider it swings, so lines nest instead of tangling.
+    const low = R + band / 2 + (6 + Math.min(14, Math.abs(da) * 9)) * g.u;
+    // Near things are joined almost directly; far ones fall in and travel round.
+    const N = 60, bend = 1 + Math.min(2.4, Math.abs(da) * 5);
     ctx.beginPath();
-    for (let i = 0; i <= 48 * amount; i++) {
-      const t = i / 48;
-      let r = both ? mix(r0, r1, t) - Math.sin(t * Math.PI) * (Math.min(r0, r1) - (R / ry) * 1.18) * Math.min(1, Math.abs(da)) : mix(r0, r1, t);
-      const a = a0 + da * t * t * (3 - 2 * t);
-      const x = Math.cos(a) * r * rx, y = Math.sin(a) * r * ry;
-      const d = Math.hypot(x, y), k = both && d < R * 1.1 ? (R * 1.1) / d : 1;
-      i ? ctx.lineTo(cx + x * k, cy + y * k) : ctx.moveTo(cx + x * k, cy + y * k);
+    for (let i = 0; i <= N * amount; i++) {
+      const t = i / N;
+      const r = low + (r0 - low) * (1 - t) ** bend + (r1 - low) * t ** bend;
+      const a = a0 + da * mix(t, t * t * (3 - 2 * t), 0.4);
+      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
     }
     ctx.stroke();
   }
 
   function drawHome(s, reveal) {
-    const { cx, cy, rx, ry, moon } = g.home;
-    ctx.strokeStyle = grey(255, 0.17); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, TAU); ctx.stroke();
-    const at = new Map(s.events.map((e) => [e.key, e]));
+    const { cx, cy, R, band } = g.home, u = g.u;
+    // The orbit the bodies ride on.
+    ctx.strokeStyle = grey(255, 0.2); ctx.lineWidth = 1.5 * u;
+    ctx.beginPath(); ctx.ellipse(cx, cy, g.home.rx, g.home.ry, 0, 0, TAU); ctx.stroke();
+    const at = new Map();
+    // A line meets an event at the outside of the ring.
+    for (const e of s.events) { const k = (R + band / 2) / R; at.set(e.key, { x: cx + (e.x - cx) * k, y: cy + (e.y - cy) * k }); }
     for (const c of s.systems) for (const m of c.moons) at.set(m.key, { x: c.x + m.dx, y: c.y + m.dy });
-    const near = new Set();
-    for (const l of s.links) if (l.a === s.hot || l.b === s.hot) near.add(l.a).add(l.b);
-    for (const l of s.links) {
-      const p = at.get(l.a), q = at.get(l.b);
-      if (!p || !q) continue;
-      const on = l.a === s.hot || l.b === s.hot;
-      ctx.lineCap = 'round'; ctx.lineWidth = on ? 2 : 1.1;
-      ctx.strokeStyle = grey(255, on ? 0.95 : near.size ? 0.08 : 0.3);
-      link(p, q, reveal);
-    }
+    for (const c of s.systems) body(c.x, c.y, c.r, c.hot ? 'hot' : 'rest', cx, cy);
     dayRing(s);
-    for (const c of s.systems) {
-      // The orbit runs behind each system, not through it.
-      ctx.fillStyle = 'rgb(0 0 0 / .72)';
-      ctx.beginPath(); ctx.arc(c.x, c.y, moon + 3, 0, TAU); ctx.fill();
-      ctx.strokeStyle = grey(255, c.hot ? 0.5 : 0.2); ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(c.x, c.y, moon, 0, TAU); ctx.stroke();
-      dot(c.x, c.y, c.hot ? 13 : 11, 255, true);
-      for (const m of c.moons) if (!m.icon) dot(c.x + m.dx, c.y + m.dy, m.r, near.has(m.key) || m.key === s.hot ? 255 : m.v, m.bright || near.has(m.key));
+    s.links.forEach((l) => {
+      const p = at.get(l.a), q = at.get(l.b);
+      if (!p || !q) return;
+      const on = l.a === s.hot || l.b === s.hot;
+      ctx.lineCap = 'round'; ctx.lineWidth = (on ? 3 : 1.6) * u;
+      ctx.strokeStyle = grey(255, on ? 1 : s.tracing ? 0.14 : 0.5);
+      link(p, q, reveal);
+    });
+    // Moons are what didn't fit inside, and where the lines land.
+    for (const c of s.systems) for (const m of c.moons) {
+      if (m.place == null) continue;
+      const on = s.lit.has(m.key), x = c.x + m.dx, y = c.y + m.dy, k = (c.r / g.home.B) * u, r = (m.bright ? 5.5 : 4.5) * k;
+      disc(x, y, r + 3 * k, '#000');
+      disc(x, y, on ? r + 1.5 * k : r, grey(on ? 255 : m.v));
     }
   }
 
   function drawInner(s) {
-    const q = s.q;
+    const q = s.q, u = g.u;
     const A = g.ring, B = g.page;
     const cx = g.cx, cy = mix(A.cy, B.cy, q), hw = mix(A.hw, B.hw, q), hh = mix(A.hh, B.hh, q);
-    // The orbit itself.
-    ctx.strokeStyle = grey(255, 0.17 * (1 - q)); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.ellipse(A.cx, A.cy, A.rx, A.ry, 0, 0, TAU); ctx.stroke();
-    ctx.fillStyle = 'rgb(0 0 0 / .78)';
-    ctx.strokeStyle = '#5a5a5a'; ctx.lineWidth = mix(8, 1.5, q);
+    ctx.fillStyle = '#0c0c0c';
+    ctx.strokeStyle = q > 0.5 ? '#5a5a5a' : '#fff'; ctx.lineWidth = mix(5 * u, 1.5, q);
     ctx.beginPath(); ctx.roundRect(cx - hw, cy - hh, hw * 2, hh * 2, mix(Math.min(hw, hh), 20, q)); ctx.fill(); ctx.stroke();
     for (const it of s.items) {
       const p = spot(g, it.off, s.n, q);
       if (p.alpha <= 0) continue;
       ctx.globalAlpha = s.alpha * p.alpha;
       const top = Math.max(0, 1 - Math.abs(it.off) * 2);
-      dot(p.x, p.y, it.r + top * 2, it.v, it.bright);
-      if (top > 0) { glow(p.x, p.y, 34, '224 17 95', 0.9 * top); ctx.fillStyle = `rgb(255 47 112 / ${top})`; ctx.beginPath(); ctx.arc(p.x, p.y, it.r + 2, 0, TAU); ctx.fill(); }
+      // The one that's open sits at the top in ruby, small enough to leave the reading alone.
+      const r = mix(p.r, 13 * u, top);
+      if (top < 1) body(p.x, p.y, r, it.bright ? 'fresh' : 'read', cx, cy);
+      if (top > 0) { glow(p.x, p.y, 40 * u, '224 17 95', 0.7 * top); disc(p.x, p.y, r, `rgb(255 47 112 / ${top})`); }
     }
     ctx.globalAlpha = s.alpha;
   }
@@ -166,7 +180,7 @@ export function createSky(canvas) {
     size(geo) {
       g = geo; dpr = devicePixelRatio || 1;
       canvas.width = g.W * dpr; canvas.height = g.H * dpr;
-      drawDust();
+      hang();
     },
     // f: { home: {scene, cam, alpha, reveal}, inner: {scene, x, y, z, alpha} }
     draw(f) {
@@ -174,13 +188,9 @@ export function createSky(canvas) {
       const view = (x, y, z) => ctx.setTransform(z * dpr, 0, 0, z * dpr, (W / 2 - x * z) * dpr, (H / 2 - y * z) * dpr);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;
-      ctx.fillStyle = '#000';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       const { cam } = f.home;
-      // The far galaxy moves less than what's in front of it.
-      view(W / 2 + (cam.x - W / 2) * 0.3, H / 2 + (cam.y - H / 2) * 0.3, 1 + (cam.z - 1) * 0.12);
-      ctx.globalAlpha = f.inner.alpha ? mix(1, 0.55, f.inner.alpha) : 1;
-      ctx.drawImage(dust, 0, 0, W, H);
+      moveBack(f);
       if (f.home.alpha > 0.01) { view(cam.x, cam.y, cam.z); ctx.globalAlpha = f.home.alpha; drawHome(f.home.scene, f.home.reveal); }
       if (f.inner.alpha > 0.01) {
         const { x, y, z } = f.inner;

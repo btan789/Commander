@@ -19,6 +19,7 @@ const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     await p.clock.setFixedTime(new Date(new Date().setHours(13, 12, 0, 0)));
     await p.goto(`http://localhost:${srv.address().port}/`);
     await p.waitForSelector('body.ready');
+    await p.waitForSelector('.galaxy', { state: 'attached' });
     await p.waitForTimeout(1500);
     const shot = (n) => p.screenshot({ path: `${out}/${w}-${n}.png` });
     // One flick: a push, then the glide a trackpad adds after the fingers lift.
