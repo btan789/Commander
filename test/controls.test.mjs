@@ -130,7 +130,8 @@ test('settings: a clear first step, then one quiet line, then what is stuck', ()
   state.settings = { ...state.settings, mail: true, calendar: true, services: ['slack'] };
   state.system = { storage: { total: 500e9, free: 120e9 } };
   assert.equal(settings.glance().stars.length, 1); // one line, one star
-  assert.equal(settings.glance().line, '120 GB free');
+  assert.equal(settings.glance().line, '2 not connected');
+  assert.equal(settings.find(), 'messages'); // the name leads to what its line speaks of
   assert.ok(settings.glance().weight < 0.45 && !settings.glance().stars.some((s) => s.text)); // nothing to do, so one quiet line
   state.errors = { calendar: { code: 'calendar', message: 'x' } };
   assert.deepEqual(settings.glance().stars.filter((s) => s.text).map((s) => s.text), ['Calendar needs permission']);
@@ -138,10 +139,16 @@ test('settings: a clear first step, then one quiet line, then what is stuck', ()
   assert.equal(settings.items().find((i) => i.key === 'calendar').note, 'Needs permission');
   assert.equal(settings.find(), 'calendar'); // so that is where Settings starts, unless something else was asked for
   assert.equal(settings.find('place'), 'place');
-  // What's connected fills its stretch of the ring, what's off or refused leaves it dark, and only what is stuck is set large.
+  // What's connected stands in its own dust, what's off or refused is dark, and only what is stuck is set large.
   const at = Object.fromEntries(settings.items().map((i) => [i.key, i]));
-  assert.deepEqual(['mail', 'messages', 'place'].map((k) => [at[k].stars[0].v > 0.5, at[k].spans[0][0] > 0]), [[true, true], [false, false], [false, false]]);
-  assert.equal(at.calendar.spans[0][0], 0);
+  assert.deepEqual(['mail', 'messages', 'place'].map((k) => [at[k].stars[0].v > 0.5, at[k].glow > 0]), [[true, true], [false, false], [false, false]]);
+  assert.equal(at.calendar.glow, 0);
+  // Everything that's stuck is named, not only the first.
+  state.settings = { ...state.settings, messages: true };
+  state.errors = { mail: { code: 'automation' }, messages: { code: 'full-disk' } };
+  assert.equal(settings.glance().stars[0].text, 'Email and texts need permission');
+  state.settings = { ...state.settings, messages: false };
+  state.errors = { calendar: { code: 'calendar', message: 'x' } };
   assert.deepEqual(settings.items().filter((i) => i.loud).map((i) => i.key), ['calendar']);
   assert.ok(HOTKEYS['Alt+Space']);
 });
@@ -153,11 +160,11 @@ test('settings: a panel names its own problem, whichever panel was open before',
   const settings = createMac({ go() {} });
   state.settings = { ...state.settings, mail: true, messages: true };
   state.errors = { mail: { code: 'automation', message: 'x' }, messages: { code: 'full-disk', message: 'x' } };
-  for (const [key, title] of [['mail', 'Email'], ['messages', 'Messages'], ['mail', 'Email']]) {
+  for (const [key, title] of [['mail', 'Email needs'], ['messages', 'Texts need'], ['mail', 'Email needs']]) {
     const it = settings.items().find((i) => i.key === key);
     // app.js asks for the middle first, then says it has opened.
     const el = settings.centre(it);
     settings.open(it);
-    assert.match(el.kids[0].text, new RegExp(`^${title} needs permission`));
+    assert.match(el.kids[0].text, new RegExp(`^${title} permission`));
   }
 });

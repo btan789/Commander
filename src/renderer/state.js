@@ -38,9 +38,10 @@ export async function call(name, ...args) {
 export const act = (name, ...args) => call(name, ...args).catch((err) => toast(err.message));
 
 let toastTimer;
-export function toast(message) {
+// undo: [word, what it does], for something that can be taken back.
+export function toast(message, undo) {
   const el = document.getElementById('toast');
-  el.replaceChildren(h('p', {}, message));
+  el.replaceChildren(h('p', {}, message, undo && h('button', { onclick: () => { el.replaceChildren(); undo[1](); } }, undo[0])));
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.replaceChildren(), 5000);
 }
@@ -80,7 +81,7 @@ export const eventsOn = (ts = Date.now()) => {
 function items() {
   return [
     ...inbox().map((m) => ({ key: m.id, group: 'messages', people: [{ name: m.from, address: m.address }], text: `${m.subject} ${m.kind === 'imessage' ? m.text : ''}` })),
-    ...(state.calendar || []).map((e) => ({ key: e.id, group: 'day', people: e.people, text: e.title })),
+    ...(state.calendar || []).filter((e) => e.end > new Date().setHours(0, 0, 0, 0)).map((e) => ({ key: e.id, group: 'day', people: e.people, text: e.title })),
     ...state.topics.map((t) => ({ key: t.id, group: 'research', people: [], text: t.title })),
   ];
 }

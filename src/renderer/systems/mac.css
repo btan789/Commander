@@ -2,6 +2,8 @@
 .settings { position: relative; height: 100%; }
 .settings-text { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 14); text-align: center; font-size: calc(var(--u) * 17); line-height: 1.38; }
 .settings-text > * { flex: none; }
+/* What it's about stays at one height from one to the next. Only a list of steps, or a figure, needs the whole middle. */
+.settings-text:not(:has(ol, .found, .huge, li:nth-child(5))) { justify-content: flex-start; padding-top: calc(var(--u) * 108); }
 .settings p { color: #c4c4c4; max-width: calc(var(--u) * 330); text-wrap: balance; }
 /* What works is said in white, and what's off in grey. */
 .centre .settings h2 { display: block; margin: 0; padding: 0; max-width: calc(var(--u) * 390); font-size: calc(var(--u) * 38); letter-spacing: -.02em; line-height: 1.06; overflow-wrap: anywhere; color: #a6a6a6; }

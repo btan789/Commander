@@ -131,13 +131,26 @@ test('home: what is counted is what there is a star for, and only what is still 
     assert.equal(g.stars[1].text, 'Ends in 1 hr');
     // On the week, today is what's left of it too.
     assert.equal(day.items()[0].note, 'on and 2 more');
-    // A trail is as long as its event: across midnight it carries on, and all day is midnight to midnight.
+    // Yesterday stands on the other side of today.
+    assert.deepEqual([day.items().length, day.items().at(-1).title], [8, 'Yesterday']);
+    // A trail is as long as its event, and across midnight it carries on. What lasts all day has no hour, so no star.
     const start = dayStart(noon), night = dayStart(noon, 1) - hour;
     state.calendar = [ev('two', start + 9 * hour, start + 11 * hour), ev('four', start + 13 * hour, start + 17 * hour), ev('night', night, night + 3 * hour), ev('all', dayStart(noon, 2), dayStart(noon, 3), { allDay: true })];
     const [one, two, three] = day.items().map((it) => it.stars.filter((s) => !s.now)), long = (s) => s.till - s.at;
     assert.ok(Math.abs(long(one[1]) - 2 * long(one[0])) < 1e-9);
     assert.deepEqual([one[2].till, two[0].at, two[0].carried, two.length], [1, 0, true, 1]);
-    assert.deepEqual([three[0].at, three[0].till, three[0].thin], [0, 1, true]);
+    assert.deepEqual([three.length, day.items()[2].note], [0, 'all']);
+    // A day with only something all day long says so.
+    state.calendar = [ev('trip', start, dayStart(noon, 1), { allDay: true })];
+    assert.equal(day.glance().line, 'trip, all day');
+    // Just before midnight, what starts just after it still counts as soon.
+    const late = night + 50 * 60000;
+    state.calendar = [ev('call', late + 20 * 60000, late + 50 * 60000)];
+    Date.now = () => late;
+    g = day.glance();
+    assert.deepEqual([g.next, g.stars[0].text], ['call', 'In 20 min']);
+    assert.equal(day.items()[0].note, 'call');
+    Date.now = () => noon;
     state.calendar = list.filter((e) => e.id !== 'on');
     g = day.glance();
     assert.deepEqual(g.stars.map((s) => s.key), ['now', 'next', 'last']);
@@ -153,5 +166,10 @@ test('home: what is counted is what there is a star for, and only what is still 
     g = messages.glance();
     assert.equal(g.line, '22 unread');
     assert.deepEqual([g.stars.length, g.stars.filter((s) => s.text).length], [21, 3]);
-  } finally { Date.now = real; state.serviceUnread = {}; }
+    // What can't be read is said at home and has a place on the loop.
+    state.mail = null; state.settings = { mail: true, messages: true };
+    state.errors = { mail: { code: 'automation', message: 'x' }, messages: { code: 'full-disk', message: 'x' } };
+    assert.match(messages.glance().line, /can’t read email or texts$/i);
+    assert.deepEqual(messages.items().map((i) => i.key).filter((k) => /^bad/.test(k)), ['bad:mail', 'bad:messages']);
+  } finally { Date.now = real; state.serviceUnread = {}; state.errors = {}; }
 });

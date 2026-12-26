@@ -54,7 +54,7 @@ app.whenReady().then(async () => {
     must(/github/i.test(r.title) && r.node === 'undefinedundefined' && r.bridge === 'undefined' && !r.agent, JSON.stringify(r));
     // What's selected in the page goes to the notes in one click.
     await page.executeJavaScript(`getSelection().selectAllChildren(document.querySelector('h1')); String(getSelection())`);
-    await js(`document.querySelector('.seeking .main').click()`);
+    await js(`document.querySelector('.seeking .save').click()`);
     await until(() => js(`/github\\.com\\/electron/.test(document.querySelector('.pad-text').textContent)`), 'not in the notes');
     await wait(900);
     await shot('research');

@@ -2,13 +2,13 @@
 .usage { position: relative; height: 100%; }
 /* The day is named at its own star, at the top of the outer ring, as the others are at theirs. */
 .centre .usage-when { position: absolute; left: 0; right: 0; top: calc(var(--u) * -30); text-align: center; font-size: calc(var(--u) * 17); line-height: calc(var(--u) * 23); font-weight: 660; font-stretch: 100%; letter-spacing: 0; }
-.usage-told { position: absolute; left: 0; right: 0; top: calc(var(--u) * 137); display: flex; flex-direction: column; align-items: center; text-align: center; font-size: calc(var(--u) * 15); line-height: 1.32; color: #c4c4c4; }
+.usage-told { position: absolute; left: 0; right: 0; top: calc(var(--u) * 122); display: flex; flex-direction: column; align-items: center; text-align: center; font-size: calc(var(--u) * 15); line-height: 1.32; color: #c4c4c4; }
 .usage-told p { max-width: calc(var(--u) * 280); text-wrap: balance; }
 .usage-told p span { white-space: nowrap; }
 .centre .usage-told h2 { max-width: calc(var(--u) * 310); margin-bottom: calc(var(--u) * 10); font-size: calc(var(--u) * 34); letter-spacing: -.02em; line-height: 1.1; color: #fff; }
-.usage-told .usage-total { font-size: calc(var(--u) * 100); font-weight: 560; font-stretch: 112%; letter-spacing: -.045em; line-height: .94; color: #fff; margin: 0 0 calc(var(--u) * 8); max-width: none; font-variant-numeric: lining-nums; }
+.usage-told .usage-total { font-size: calc(var(--u) * 92); font-weight: 560; font-stretch: 112%; letter-spacing: -.045em; line-height: .94; color: #fff; margin: 0 0 calc(var(--u) * 8); max-width: none; font-variant-numeric: lining-nums; }
 .usage-told .usage-none { font-size: calc(var(--u) * 38); font-weight: 640; font-stretch: 112%; letter-spacing: -.02em; line-height: 1.2; color: #fff; }
-.usage-told .usage-limit { margin-top: calc(var(--u) * 10); color: #e4e4e4; }
+.usage-told .usage-limit { margin-top: calc(var(--u) * 6); color: #e4e4e4; }
 .usage-told .usage-close { font-size: calc(var(--u) * 18); font-weight: 640; font-stretch: 108%; line-height: 1.25; color: #fff; }
 .usage-told p .usage-name { display: block; max-width: calc(var(--u) * 270); overflow: hidden; text-overflow: ellipsis; }
 /* With no figure in it, what's said is centred on the ring. */

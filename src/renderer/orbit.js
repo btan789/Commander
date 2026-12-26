@@ -28,7 +28,7 @@ export function geometry(W, H) {
 // its right half, from the top round to the foot, as points the same distance apart.
 const HALF = 64;
 function wider(hw, top, foot, u, W) {
-  const ring = { cy: (top + foot) / 2, rx: hw + 66 * u, ry: (foot - top) / 2 }, page = { top: top + 34 * u, foot: foot - 74 * u };
+  const ring = { cy: (top + foot) / 2, rx: hw + 66 * u, ry: (foot - top) / 2 }, page = { top: top + 34 * u, foot: foot - 82 * u };
   let n = 2.4;
   while (((hw + 11 * u) / ring.rx) ** n + ((ring.cy - page.top) / ring.ry) ** n > 1) n += 0.1;
   const line = Array.from({ length: 401 }, (_, i) => { const a = (i / 400) * Math.PI, c = Math.cos(a); return [ring.rx * Math.sin(a) ** (2 / n) || 0, -ring.ry * Math.sign(c) * Math.abs(c) ** (2 / n)]; });
@@ -41,7 +41,7 @@ function wider(hw, top, foot, u, W) {
     const f = (d - far[k]) / (far[k + 1] - far[k]);
     return { x: mix(line[k][0], line[k + 1][0], f), y: mix(line[k][1], line[k + 1][1], f) };
   });
-  return { hw, cy: (page.top + page.foot) / 2, hh: (page.foot - page.top) / 2, bar: foot - 43 * u, ring, room: W / 2 - ring.rx - 30 * u };
+  return { hw, cy: (page.top + page.foot) / 2, hh: (page.foot - page.top) / 2, bar: foot - 50 * u, ring, room: W / 2 - ring.rx - 30 * u };
 }
 // t: 0 is the top, 1 the foot reached down the right and -1 the foot reached down the left.
 export function swept({ cx, page: { ring } }, t) {

@@ -85,41 +85,47 @@ const fold = (t) => Math.min(1, Math.max(0, t));
 // Whether anything travels, or only brightens where it is.
 const stir = () => { const n = [...running.keys()], moving = lean !== 0 || n.some((k) => k !== 'pulse' && k !== 'lines' && !k.startsWith('heat ')); return { moving, warming: !moving && n.length > 0 }; };
 function draw() {
-  const away = turn + lean, still_ = 1 - fold(Math.abs(turn) * 5), n = list.length; // type at home gives way as soon as it turns
-  const homeA = fold(1 - p * 4), innerA = fold((p - 0.6) / 0.4);
+  const turned = turn + lean, still_ = 1 - fold(Math.abs(turn) * 5), n = list.length; // type at home gives way as soon as it turns
+  const homeA = fold(1 - p * 2.6), innerA = fold((p - 0.3) / 0.4); // one hands over to the other: there is always something to read
   const placed = list.map((it, i) => ({ ...it, off: offset(i, pos + (here ? lean : 0), n), glow: it.glow ?? (it.bright ? 1.1 : 0.4) })).filter((it) => Math.abs(it.off) < 5);
-  const angle = swing(home.stops(), here ? turn : away);
+  const angle = swing(home.stops(), here ? turn : turned), names = homeA && turn !== 0 ? home.names(g, angle) : [];
   if (p) placeItems(placed, n);
   const pod = { x: g.pod.cx - g.pod.w / 2, y: g.pod.cy - g.pod.h / 2, w: g.pod.w, h: g.pod.h, hold: 1 };
   // The middle is always true black: more of it while a search or an area is open.
-  const tall = 110 + 150 * asking, middle = { x: g.cx - 160 * g.u, y: g.cy - tall * g.u, w: 320 * g.u, h: (tall + 110) * g.u, hold: homeA };
+  const tall = 110 + 150 * asking, wide = 160 + 85 * asking, middle = { x: g.cx - wide * g.u, y: g.cy - tall * g.u, w: 2 * wide * g.u, h: (tall + 110) * g.u, hold: homeA };
   if (p > 0.5) Object.assign(middle, { x: g.cx - 205 * g.u, y: g.loop.cy - 180 * g.u, w: 410 * g.u, h: 370 * g.u, hold: innerA });
   const told = { x: g.cx - 150 * g.u, y: g.cy + 118 * g.u, w: 300 * g.u, h: 30 * g.u, hold: home.labels.get(hot) ? homeA : 0 };
-  const boxes = [pod, middle, told, ...(sample ? [sample] : []), ...(homeA && turn !== 0 && comingBox ? [{ ...comingBox, hold: homeA * (1 - still_) }] : []),
+  const boxes = [pod, middle, told, ...(sample ? [sample] : []), ...names.map((b) => ({ ...b, hold: homeA * (1 - still_) })),
     ...(p < 1 ? home.boxes().map((b) => ({ ...b, hold: homeA * still_ * (1 - asking) })) : []), ...(p ? innerBoxes(placed, n).map((b) => ({ ...b, hold: b.hold * innerA })) : [])];
   const ring = p ? room?.ring?.(g) : null; // some areas have a second ring, round what is read
   if (ring) boxes.push(...ring.boxes.map((b) => ({ ...b, hold: innerA })));
-  sky.draw({ ...stir(), ring, home: scene, items: placed, n, dpr, p, q, pos: pos + (here ? lean : 0), turn: angle, leaving: away, asking, reveal, door, boxes, heat, hot, lit, pulse });
+  sky.draw({ ...stir(), ring, home: scene, items: placed, n, dpr, p, q, pos: pos + (here ? lean : 0), turn: angle, leaving: turned, asking, reveal, door, boxes, heat, hot, lit, pulse });
 
   homeEl.style.opacity = homeA;
   const z = 1 + p * 2;
   homeEl.style.transform = p ? `translate(${-door.x * p * z}px, ${-door.y * p * z}px) scale(${z})` : '';
   home.bodies.style.opacity = still_ * (1 - asking);
-  home.coming.style.opacity = 1 - still_;
+  home.coming.style.opacity = (1 - still_) * fold(1 - p * 8);
   innerEl.style.opacity = innerA;
+  around.style.opacity = fold((p - 0.82) / 0.15); // names wait until their stars have come to them
+  // What's read gives way as the ring turns from it, and what's next comes with its star.
+  const top = list.findIndex((it) => it.key === landed), read = top < 0 ? 1 : 1 - fold(Math.abs(offset(top, pos, n)) * 2.2);
+  centre.style.opacity = read;
+  pages.style.opacity = bar.style.opacity = read * fold(q * 2 - 1);
+  over.style.opacity = 1 - fold((1 - read) * 5); // the hours belong to a day at rest
   innerEl.style.transform = p < 1 ? `scale(${0.94 + 0.06 * innerA})` : '';
 }
 
 /* ---------- home ---------- */
 
 const hoverable = (key) => ({ onpointerenter: () => hover(key), onpointerleave: () => hover(null), onfocus: () => hover(key), onblur: () => hover(null) });
-const home = createHome({ el: homeEl, systems, go, hoverable, createCommand, onQuery });
+const home = createHome({ el: homeEl, systems, go, hoverable, createCommand: (o) => createCommand({ ...o, run: (what) => controls.run(what) }), onQuery });
 const { ask } = home;
-let comingBox = null;
 let found = []; // what a search has found, by key: those stars stay lit
 
 function onQuery(query, keys) {
   found = query ? keys : [];
+  if (query && turn) unturn(); // typing is not turning
   light();
   if (!!query !== homeEl.classList.contains('asking')) {
     homeEl.classList.toggle('asking', !!query);
@@ -164,21 +170,22 @@ function buildHome() {
 /* ---------- inside an area ---------- */
 
 const homeBtn = h('button', { class: 'clockhome', onclick: () => go('home') }, 'Home');
-const where = h('div', { class: 'where' });
+const place = h('div', { class: 'where place' }), where = h('div', { class: 'where' }); // which area this is, and the time
 const centre = h('div', { class: 'centre' });
 const pages = h('div', { class: 'pages' });
 const around = h('div', { class: 'around' }), over = h('div', { class: 'over' });
 const bar = h('div', { class: 'bar' }); // under a page: whatever the open system puts there
-innerEl.append(centre, where, bar, homeBtn, around, over, pages); // pages last, so Tab reaches everything else before going into one
-innerEl.addEventListener('click', (e) => { if (e.target === innerEl && e.detail < 2) go('home'); }); // so does the empty sky, unless a double click has just turned something out from under it
-const controls = createControls({ go });
+innerEl.append(centre, place, where, bar, homeBtn, around, over, pages); // pages last, so Tab reaches everything else before going into one
+const controls = createControls();
 $('controls').append(controls.el);
 
 const stars = new Map();
 // Beside the upper half of the loop type stands on its star, and beside the lower half it hangs from it, so
 // it always leads away from the arm.
 // A little lower where what's above it has a length.
-const lift = (s, tall, it) => fold((g.loop.cy - s.y) / (g.loop.ry * 0.5)) * (1 - q) * Math.max(0, tall - 27 * g.u) - (it.spans ? 8 * g.u * fold((s.y - g.loop.cy) / g.loop.ry) : 0);
+const lift = (s, tall, it) => fold((g.loop.cy - s.y) / (g.loop.ry * 0.5)) * (1 - q) * Math.max(0, tall - 27 * g.u) - (it.spans || it.stars?.some((x) => !x.quiet) ? 8 * g.u * fold((s.y - g.loop.cy) / g.loop.ry) : 0);
+// Beside the way home it stands a little further out, clear of the stars that come round there.
+const away = (s) => s.side * 13 * g.u * (1 - q) * fold(((s.y - g.loop.cy) / g.loop.ry) * 3 - 2);
 function placeItems(placed, n) {
   const seen = new Set();
   innerEl.style.setProperty('--w', `${q > 0.5 ? g.page.room : g.W / 2 - g.loop.rx - 30 * g.u}px`);
@@ -200,7 +207,7 @@ function placeItems(placed, n) {
     el.size ||= [el.offsetWidth, el.offsetHeight];
     const s = spot(g, it.off, n, q), top = fold(Math.abs(it.off) * 2 - 0.4); // the one at the top is open in the middle, so its label steps aside
     el.className = `star${it.bright ? ' bright' : ''}${it.loud ? ' loud' : ''}${s.side < 0 ? ' left' : ''}`;
-    el.style.translate = `${s.x}px ${s.y - lift(s, el.size[1], it)}px`;
+    el.style.translate = `${s.x + away(s)}px ${s.y - lift(s, el.size[1], it)}px`;
     el.style.opacity = s.alpha * top;
     el.style.visibility = top ? '' : 'hidden';
   }
@@ -213,7 +220,7 @@ function innerBoxes(placed, n) {
   return [wayBox, ...placed.map((it) => {
     const el = stars.get(it.key), s = spot(g, it.off, n, q);
     const [w, tall] = el.size;
-    return { x: s.side > 0 ? s.x + 22 * u : s.x - w, y: s.y - 9 * u - lift(s, tall, it), w: w - 22 * u, h: tall - 6 * u, hold: s.alpha * fold(Math.abs(it.off) * 2 - 0.4) };
+    return { x: away(s) + (s.side > 0 ? s.x + 22 * u : s.x - w), y: s.y - 9 * u - lift(s, tall, it), w: w - 22 * u, h: tall - 6 * u, hold: s.alpha * fold(Math.abs(it.off) * 2 - 0.4) };
   }), ...dots.map((d) => d.box).filter(Boolean)];
 }
 
@@ -239,12 +246,10 @@ function refreshInner() {
   if (!here) return;
   const key = landed;
   list = here.items();
-  if (key) {
-    const i = list.findIndex((x) => x.key === key);
-    if (i >= 0 && !running.has('spin')) pos = i;
-  }
+  const spin = running.get('spin'), i = list.findIndex((x) => x.key === (spin ? bound : key));
+  if (i >= 0 && spin) { const by = i - spin.to; pos += by; spin.from += by; spin.to += by; } else if (i >= 0) pos = i;
   pos = clampTo(pos, list.length);
-  innerEl.setAttribute('aria-label', here.title);
+  innerEl.setAttribute('aria-label', here.title); place.textContent = here.title;
   if (!running.has('spin')) land(); // a turn under way lands by itself
 }
 
@@ -272,39 +277,55 @@ function shape() {
   innerEl.style.setProperty('--u', `${u}px`);
   Object.assign(centre.style, { left: `${cx - 220 * u}px`, top: `${loop.cy - 214 * u}px`, width: `${440 * u}px`, height: `${424 * u}px` });
   Object.assign(pages.style, { left: `${cx - page.hw}px`, top: `${page.cy - page.hh}px`, width: `${page.hw * 2}px`, height: `${page.hh * 2 + (bar.firstChild ? 0 : 38 * u)}px` }); // nothing under it, so it has that room too
-  // The time and the way home are always at the foot of the ring; a page's own bar is above them, inside it.
-  const across = where.offsetWidth + homeBtn.offsetWidth + 10 * u, line = loop.cy + loop.ry - 2 * u, wide = 580 * u;
-  Object.assign(where.style, { left: `${cx - across / 2 + where.offsetWidth}px`, top: `${line}px` });
-  Object.assign(homeBtn.style, { left: `${cx + across / 2 - homeBtn.offsetWidth}px`, top: `${line}px` });
+  // Which area this is, the time and the way home are always at the foot of the ring, and the way home never moves; a
+  // page's own bar is above them, inside it.
+  const from = -26 * u - place.offsetWidth, across = 38 * u + homeBtn.offsetWidth - from, line = loop.cy + loop.ry - 2 * u, wide = 580 * u;
+  for (const [el, x] of [[place, -26], [where, 30], [homeBtn, 38]]) Object.assign(el.style, { left: `${cx + x * u}px`, top: `${line}px` });
   Object.assign(bar.style, { left: `${cx - wide / 2}px`, top: `${page.bar}px`, width: `${wide}px` });
-  Object.assign(wayBox, { x: cx - across / 2, y: line - 16 * u, w: across, h: 32 * u });
+  Object.assign(wayBox, { x: cx + from, y: line - 16 * u, w: across, h: 32 * u });
 }
 
+let bound = null; // key the ring is turning to
+function spin(to, ms) {
+  const n = list.length;
+  bound = list[indexAt(to, n)]?.key;
+  // What's in the middle changes over halfway there.
+  animate('spin', pos, to, ms, (v) => { const near = Math.abs(running.get('spin')?.to - v) < 0.5; pos = v; if (near && landed !== bound) land(); }, () => { if (wraps(list.length)) pos = indexAt(pos, list.length); land(); });
+}
 function spinTo(key) {
   const i = list.findIndex((x) => x.key === key);
-  if (i < 0) return;
-  const target = pos + offset(i, pos, list.length);
-  animate('spin', pos, target, 420, (v) => { pos = v; }, () => land());
+  if (i >= 0) spin(pos + offset(i, pos, list.length), 420);
 }
 
-function go(id, key) {
+let trail = []; // where links from one area to another have led from, so Escape goes back along them
+const back = () => { const from = trail.pop(); if (from) go(from.id, from.key, true); else go('home'); };
+
+function leave(to, ms) {
+  const { id } = here;
+  here.open(null);
+  here = null; landed = null; trail = [];
+  document.body.dataset.at = 'home';
+  homeEl.inert = false; innerEl.inert = true;
+  running.delete('spin');
+  turn = to;
+  buildHome();
+  door = home.door(g, home.find(id), swing(home.stops(), to));
+  animate('fly', p, 0, ms, (v) => { p = v; }, () => { if (!here) { list = []; centre.replaceChildren(); placeItems([], 0); placeDots(null); } });
+}
+function go(id, key, returning) {
   closeOverlay();
-  clearTimeout(opening);
+  controls.show(false);
+  stop();
   if (id === 'home') {
     if (!here) return;
-    const leaving = here;
-    here.open(null);
-    here = null; landed = null;
-    document.body.dataset.at = 'home';
-    homeEl.inert = false; innerEl.inert = true;
-    turn = 0;
-    door = home.door(g, home.find(leaving.id), swing(home.stops(), 0));
-    animate('fly', p, 0, 620, (v) => { p = v; }, () => { if (!here) { list = []; centre.replaceChildren(); placeItems([], 0); placeDots(null); } });
+    leave(0, 620);
     ask.input.focus();
     return;
   }
   const sys = systems.find((s) => s.id === id);
   if (!sys) return;
+  if (here && here !== sys && !returning) trail.push({ id: here.id, key: landed });
+  ask.clear(); // a search left half way doesn't stand in for home later
   // Something to start on, such as a search, rather than something already on the orbit.
   if (key && typeof key === 'object') key = sys.enter?.(key);
   // Some things live inside a place on the orbit, as an event does in a day.
@@ -317,8 +338,7 @@ function go(id, key) {
   const i = key ? list.findIndex((x) => x.key === key) : -1;
   const at = list.findIndex((x) => x.key === landed);
   if (from === sys && i >= 0 && at >= 0) { if (!running.has('spin')) pos = at; return spinTo(key); }
-  running.delete('spin');
-  pos = Math.max(0, i);
+  running.delete('spin'); pos = Math.max(0, i);
   door = home.door(g, home.find(id), swing(home.stops(), turn));
   homeEl.inert = true; innerEl.inert = false;
   if (document.activeElement && homeEl.contains(document.activeElement)) document.activeElement.blur();
@@ -331,31 +351,45 @@ function go(id, key) {
 const notch = createNotch();
 const NOTCH = 240; // ms for one place
 const DWELL = 260; // ms at rest before a system opens
-let lock = 0, easeBack = 0;
+const CARRY = 800; // ms after one has opened by itself in which a flick still means the next place, not the next thing in it
+let carry = 0, easeBack = 0;
 let lean = 0;
 let sample = null; // where it says this is sample data
+let coming = null; // the area at the top while turning
 
 function step(d) {
   leanTo(0);
+  controls.show(false);
+  if (here && performance.now() < carry) leave(systems.indexOf(here) + 1, 200);
   if (here) {
     const n = list.length;
-    if (!n) return;
-    const to = clampTo(Math.round(running.get('spin')?.to ?? pos) + d, n);
-    animate('spin', pos, to, NOTCH, (v) => { pos = v; }, () => { if (wraps(n)) pos = indexAt(pos, n); land(); });
+    if (n) spin(clampTo(Math.round(running.get('spin')?.to ?? pos) + d, n), NOTCH);
   } else {
-    clearTimeout(opening);
+    stop();
     const to = Math.round(running.get('turn')?.to ?? turn) + d;
-    const slot = ((to % 7) + 7) % 7, sys = systems[slot - 1];
-    home.coming.textContent = sys ? sys.title : '';
-    comingBox = sys && { x: g.cx - 90 * g.u, y: g.cy - 340 * g.u, w: 180 * g.u, h: 34 * g.u };
+    arrive(to);
     animate('turn', turn, to, NOTCH, (v) => { turn = v; }, () => { opening = setTimeout(openTop, DWELL); });
   }
 }
+const slotOf = (t) => ((Math.round(t) % 7) + 7) % 7;
+// The area a turn brings to the top brightens as it comes.
+function arrive(to) {
+  const key = slotOf(to) ? `sys:${systems[slotOf(to) - 1].id}` : null;
+  if (key === coming) return;
+  warm(coming, false); warm(key, true);
+  coming = key;
+}
 let opening = 0;
+const stop = () => { clearTimeout(opening); opening = 0; arrive(0); };
 function openTop() {
-  const slot = ((Math.round(turn) % 7) + 7) % 7;
+  const slot = slotOf(turn);
   turn = slot;
-  if (!here && slot) { lock = performance.now() + 640; go(systems[slot - 1].id); }
+  if (!here && slot) { go(systems[slot - 1].id); carry = performance.now() + CARRY; }
+}
+// Lets go of a turn before it opens anything.
+function unturn() {
+  stop();
+  animate('turn', turn, Math.round(turn / 7) * 7, NOTCH, (v) => { turn = v; }, () => { turn = 0; });
 }
 
 // Leaning on the dial moves it a little; it springs back if you don't push through.
@@ -368,16 +402,16 @@ function leanTo(v) {
 }
 
 addEventListener('wheel', (e) => {
-  if (e.ctrlKey || overlay.className || e.target.closest?.('#controls')) return;
-  // Inside the middle, scrolling reads; anywhere else, it turns.
-  const box = here && e.target.closest?.('textarea, .scroll');
-  if (box && box.scrollHeight > box.clientHeight + 1) return;
-  if (e.target.closest?.('.results')) return;
+  if (e.ctrlKey || overlay.className) return;
+  // Up and down reads what runs on in the middle, and sets the volume on the controls. Everything else turns.
+  if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+    const box = e.target.closest?.('textarea, .scroll, .results');
+    if (box && box.scrollHeight > box.clientHeight + 1) return;
+    if (e.target.closest?.('#controls')) { e.preventDefault(); controls.nudge(e.deltaY * (e.deltaMode ? 40 : 1)); return; }
+  }
   e.preventDefault();
   const d = (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * (e.deltaMode ? 40 : 1);
   const s = notch.feed(d, e.timeStamp);
-  // The flick that opened a system must not also turn the orbit inside it.
-  if (performance.now() < lock) return;
   if (s) step(s); else leanTo(notch.lean * 0.12);
 }, { passive: false });
 
@@ -415,11 +449,11 @@ addEventListener('pointercancel', release);
 
 /* ---------- search from anywhere, keys, data ---------- */
 
-let back = null;
+let before = null; // what had the keyboard
 function openSearch() {
   if (!here) { ask.input.focus(); return; }
-  const c = createCommand({ go, onDone: closeOverlay });
-  back = document.activeElement;
+  const c = createCommand({ go, run: controls.run, onDone: closeOverlay });
+  before = document.activeElement;
   overlay.className = 'on';
   overlay.replaceChildren(h('div', { class: 'scrim', onclick: closeOverlay }), h('div', { class: 'askbox', role: 'dialog', 'aria-label': 'Search' }, c.input, c.list));
   innerEl.inert = true;
@@ -430,20 +464,29 @@ function closeOverlay() {
   overlay.className = '';
   overlay.replaceChildren();
   innerEl.inert = !here;
-  if (back?.isConnected) back.focus();
+  if (before?.isConnected) before.focus();
 }
 
 addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return openSearch(); }
   if (e.key === 'Escape') {
-    if (overlay.className) closeOverlay(); else if (here) go('home'); else if (!isDemo) act('hide');
+    if (overlay.className) closeOverlay(); else if (here) back(); else if (turn) unturn(); else if (!isDemo) act('hide');
     return;
   }
-  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && document.activeElement.value !== '';
-  if (!typing && !overlay.className && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); step(e.key === 'ArrowRight' ? 1 : -1); }
+  const at = document.activeElement, field = at?.matches(FIELD), typing = field && at.value; // a switch has the keyboard, but nothing is written in it
+  if (here && !field && !overlay.className && scrolls(e.key, at)) e.preventDefault();
+  else if (!typing && !overlay.className && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); step(e.key === 'ArrowRight' ? 1 : -1); }
   // Typing searches, wherever it isn't already going into something.
-  else if (!overlay.className && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== ' ' && (!here || !document.activeElement?.matches('input, textarea, select, [contenteditable], webview, iframe'))) openSearch();
+  else if (!overlay.className && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== ' ' && (!here || !field)) openSearch();
 });
+const FIELD = 'textarea, select, [contenteditable], webview, iframe, input:not([type=checkbox], [type=range])';
+// What runs on in the middle is read with the keys that read a page, without going into it first.
+function scrolls(key, at) {
+  const box = [...innerEl.querySelectorAll('.centre .scroll, .pages > .on .scroll')].find((x) => x.scrollHeight > x.clientHeight + 1 && x.checkVisibility({ visibilityProperty: true }));
+  const page = box && box.clientHeight * 0.85, by = box && { ArrowDown: 60, ArrowUp: -60, PageDown: page, PageUp: -page, End: 1e6, Home: -1e6, ' ': at?.matches('button, input') ? 0 : page }[key];
+  if (by) box.scrollBy({ top: by, behavior: still.matches ? 'auto' : 'smooth' });
+  return !!by;
+}
 
 onEvent('data', ({ key: k, value, error }) => {
   const sig = JSON.stringify(error || value);
@@ -453,13 +496,14 @@ onEvent('data', ({ key: k, value, error }) => {
   else { delete state.errors[k]; state[k] = value; }
   changed();
 });
-onEvent('shown', () => { tick(); if (!here) ask.input.focus(); });
-onEvent('key', (k) => { if (k === 'k') openSearch(); else if (k === 'escape') go('home'); });
+onEvent('shown', () => { tick(); if (!here) { ask.clear(); ask.input.focus(); } });
+onEvent('key', (k) => { if (k === 'k') openSearch(); else if (k === 'escape') back(); });
 
-function redraw() { buildHome(); refreshInner(); controls.render(); if (!running.size) draw(); }
+// Home keeps what it said while an area is open, and says what's new when it is next seen.
+function redraw() { if (here) tick(); else buildHome(); refreshInner(); controls.render(); if (!running.size) draw(); }
 watch(redraw);
 let sizing;
-addEventListener('resize', () => { cancelAnimationFrame(sizing); sizing = requestAnimationFrame(() => { g = geometry(innerWidth, innerHeight); size(); redraw(); if (here) { door = home.door(g, home.find(here.id), swing(home.stops(), turn)); shape(); } draw(); }); });
+addEventListener('resize', () => { cancelAnimationFrame(sizing); sizing = requestAnimationFrame(() => { g = geometry(innerWidth, innerHeight); size(); if (here) buildHome(); redraw(); if (here) { door = home.door(g, home.find(here.id), swing(home.stops(), turn)); shape(); } draw(); }); });
 setInterval(() => { if (!document.hidden) { tick(); if (!here && !running.size) redraw(); } }, 20000);
 
 let dpr = 1;
@@ -470,7 +514,7 @@ function size() {
 }
 function placeControls() {
   const { pod, u } = g, el = $('controls');
-  el.style.setProperty('--u', `${u}px`);
+  for (const x of [el, overlay]) x.style.setProperty('--u', `${u}px`);
   Object.assign(el.style, { left: `${pod.cx}px`, top: `${pod.cy + pod.h / 2}px` });
 }
 

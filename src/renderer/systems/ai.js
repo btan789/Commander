@@ -1,5 +1,5 @@
 // AI usage: a day's total is the point in the middle, and on both rings round it a length is an amount. On the
-// outer one are the last 7 days, today at the top and then back in time, each rising from its star. On the inner
+// outer one are the last 7 days, today at the top with yesterday to the left of it, each rising from its star. On the inner
 // one that day's projects share out the whole of it. Point at a project and its part of every day stays lit.
 import { h, fill, time, compact } from '../util.js';
 import { state } from '../state.js';
@@ -39,7 +39,9 @@ export function createAi({ animate, refresh }) {
   let open = null, drawn = ''; // the day at the top
   let picked = null, last = null, lift = 0; // a project being pointed at, the last one that was, and how far the rest of each day has dimmed
 
-  const week = () => (state.ai?.found ? state.ai.days.map((d, i) => ({ ...d, key: `use:${dateKey(d.ts)}`, projects: state.ai.detail?.[i]?.projects || [], tools: state.ai.detail?.[i]?.tools || [] })).slice(-DAYS).reverse() : []);
+  const past = () => (state.ai?.found ? state.ai.days.map((d, i) => ({ ...d, key: `use:${dateKey(d.ts)}`, projects: state.ai.detail?.[i]?.projects || [], tools: state.ai.detail?.[i]?.tools || [] })).slice(-DAYS) : []);
+  // Time runs the way it does on the week in Day, and today comes first.
+  const week = () => { const days = past(); return [...days.slice(-1), ...days.slice(0, -1)]; };
   const on = (day, name) => day.projects.find((p) => p.name === name)?.tokens || 0;
 
   function items() {
@@ -88,7 +90,8 @@ export function createAi({ animate, refresh }) {
       lead,
       close && h('p', { class: 'usage-close' }, h('span', {}, `of the ${limitName(tight)}`), ' ', h('span', {}, limit(tight).replace(/^\d+% /, ''))),
       close ? h('p', { class: 'usage-limit' }, day.tokens ? `${used} tokens today` : 'Nothing used today')
-        : day.tokens > 0 && h('p', {}, tools.length > 1 ? `tokens, ${compact(tools[1].tokens)} of them in ${tools[1].tool}` : ['tokens', tools[0] && ` in ${tools[0].tool}`]),
+        : day.tokens > 0 && h('p', {}, `tokens${today ? `, ${compact(week().reduce((n, d) => n + d.tokens, 0))} in 7 days` : ''}`),
+      !close && tools.length > 0 && h('p', { class: 'usage-limit' }, tools.map((t, i) => [i ? ' ' : '', h('span', {}, `${tools.length > 1 ? compact(t.tokens) : 'All'} in ${t.tool}${i < tools.length - 1 ? ',' : ''}`)])),
       tight && !close && h('p', { class: 'usage-limit' }, h('span', {}, limitName(tight)), ' ', h('span', {}, limit(tight))),
     ];
   }

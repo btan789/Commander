@@ -1,5 +1,5 @@
-// Settings: what Commander is connected to, and how it behaves. On the ring what is connected burns and what
-// is off is dark; in the middle one sentence says whether it works, with the switch for it.
+// Settings: what Commander is connected to, and how it behaves. On the ring what is connected is a
+// star with dust round it and what is off is dark; in the middle one sentence says whether it works, with the switch for it.
 // The controls for sound, Wi-Fi, screen and power live below the middle, in controls.js.
 import { h, fill, sky } from '../util.js';
 import { state, call, act, changed, saveSettings } from '../state.js';
@@ -11,11 +11,12 @@ export const HOTKEYS = { 'Alt+Space': 'Option Space', 'Control+Space': 'Control 
 // Things that are either connected or not, each read from an app on this Mac.
 const SOURCES = {
   mail: { title: 'Email', what: 'every account in your Mail app', first: 'macOS will ask if Commander may use Mail. Choose Allow.', opens: 'messages', count: () => tally((state.mail || []).filter((m) => m.unread).length, state.mail?.length, 'emails') },
-  messages: { title: 'Messages', what: 'your iMessage and SMS conversations', first: 'It needs Full Disk Access. The next step shows you where.', opens: 'messages', count: () => tally((state.messages || []).filter((m) => m.unread).length, state.messages?.length, 'conversations') },
+  messages: { title: 'Texts', many: true, app: 'Messages', what: 'your iMessage and SMS conversations', first: 'It needs Full Disk Access. The next step shows you where.', opens: 'messages', count: () => tally((state.messages || []).filter((m) => m.unread).length, state.messages?.length, 'conversations') },
   calendar: { title: 'Calendar', what: 'every calendar in your Calendar app', first: 'macOS will ask if Commander may see your calendar. Choose full access.', opens: 'day', count: () => { const n = state.calendar?.length; return n ? `${n} ${n === 1 ? 'event' : 'events'} coming up` : 'Nothing coming up'; } },
 };
 const tally = (unread, all, things) => (unread ? `${unread} unread` : all ? 'All caught up' : `No ${things} yet`);
-const NAMES = { mail: 'Email', messages: 'Messages', services: 'Chats', calendar: 'Calendar', place: 'Weather' }; // in the order a new Mac is set up
+const is = (s) => `${s.title} ${s.many ? 'are' : 'is'}`;
+const NAMES = { mail: 'Email', messages: 'Texts', services: 'Chat apps', calendar: 'Calendar', place: 'Weather' }; // in the order a new Mac is set up
 
 // What to do about each kind of refusal, in the order you'd do it.
 const STEPS = {
@@ -39,7 +40,6 @@ export function createMac({ go, animate }) {
   let step = null; // inside Commander: 'hide' asks first, 'keys' picks a shortcut
   let working = false, wrong = null;
   let places = null, looking = false, missed = '';
-  const lights = new Map(); // how much of its stretch of the ring each has lit: when it's turned on, that spreads from its star
   let fresh = false; // nothing was connected when Settings was opened, so each step leads to the next
 
   const services = () => SERVICES.filter((s) => state.settings.services?.includes(s.id));
@@ -51,17 +51,12 @@ export function createMac({ go, animate }) {
 
   function items() {
     const s = state.settings, disk = state.system?.storage, svc = services();
-    // What is connected fills its stretch of the ring, and what is off leaves it dark. The biggest star is what needs something.
-    const lit = (key, on, v, more) => {
-      if (!shown || !lights.has(key)) lights.set(key, { on, long: +on });
-      const light = lights.get(key);
-      if (light.on !== on) { light.on = on; animate(`light ${key}`, light.long, +on, 520, (k) => { light.long = k; }); }
-      return { key, bright: on || v > 0.5, glow: 0, get spans() { return [[0.78 * light.long, 1]]; }, stars: [{ key, at: 0.5, quiet: true, whole: true, v }], ...more };
-    };
+    // What is connected stands in its own dust, and what is off is dark. The biggest star is what needs something.
+    const lit = (key, on, v, more) => ({ key, bright: on || v > 0.5, glow: on ? 1.1 : 0, stars: [{ key, at: 0.5, quiet: true, whole: true, v }], ...more });
     const source = (key) => { const stuck = permission(key), bad = state.errors[key]; return lit(key, !!s[key] && !bad, !s[key] ? 0 : stuck ? 0.9 : bad ? 0.28 : 0.63, { title: SOURCES[key].title, loud: !!stuck, note: !s[key] ? 'Off' : stuck ? 'Needs permission' : bad ? 'Not answering' : 'On' }); };
     return [
       source('mail'), source('messages'),
-      lit('services', svc.length > 0, svc.length ? 0.63 : 0, { title: 'Chats', note: !svc.length ? 'None' : svc.length > 2 ? `${svc.length} on` : words(svc.map((x) => x.name)) }),
+      lit('services', svc.length > 0, svc.length ? 0.63 : 0, { title: NAMES.services, note: !svc.length ? 'None' : svc.length > 2 ? `${svc.length} on` : words(svc.map((x) => x.name)) }),
       source('calendar'),
       lit('place', !!s.place && !state.errors.weather, !s.place ? 0 : state.errors.weather ? 0.28 : 0.63, { title: 'Weather', note: s.place?.name || 'No city' }),
       lit('search', false, 0.28, { title: 'Searching', note: `${ENGINES[s.searchEngine]?.name || 'Google'} and ${ASSISTANTS[s.assistant]?.name || 'Claude'}` }),
@@ -117,7 +112,7 @@ export function createMac({ go, animate }) {
   }
 
   function help(key, code, app, again, stop) {
-    return [h('h2', { class: 'big' }, `${SOURCES[key]?.title || 'Hiding the Dock'} needs permission`),
+    return [h('h2', { class: 'big' }, SOURCES[key]?.many ? `${SOURCES[key].title} need permission` : `${SOURCES[key]?.title || 'Hiding the Dock'} needs permission`),
       h('ol', {}, STEPS[code](app).map((t) => h('li', {}, t))),
       main('Open System Settings', () => act('openPane', code)),
       h('p', { class: 'fine' }, refused === key && 'Still not allowed. ', h('button', { class: 'link', 'data-key': 'again', disabled: !!trying || working, onclick: again }, trying || working ? 'Trying' : 'Try again'), ' or ', stop)];
@@ -136,10 +131,10 @@ export function createMac({ go, animate }) {
     }
     return [[on, err, loading, line, trying, refused, fresh, none()], () => {
       const stop = link('turn it off', () => turn(false), 'stop'), flip = toggle(s.title, on, turn);
-      if (!on) return [h('h2', { class: none() && 'big' }, none() ? `Connect your ${key === 'mail' ? 'email' : key}` : `${s.title} is off`), h('p', {}, `Turn it on to see ${s.what} here.`), flip, h('p', { class: 'fine' }, s.first)];
-      if (err && err.code in STEPS) return help(key, err.code, key === 'mail' ? 'Mail' : s.title, again, stop);
-      if (err) return [h('h2', { class: 'big' }, `${s.title} isn’t answering`), h('p', {}, err.message), h('p', {}, h('button', { class: 'main', 'data-key': 'again', disabled: !!trying, onclick: again }, trying ? 'Trying' : 'Try again')), h('p', { class: 'fine' }, 'Or ', stop, '.')];
-      return [h('h2', { class: 'big' }, `${s.title} is on`), h('p', {}, loading ? 'Connecting' : `Reading ${s.what}. ${line}.`), flip,
+      if (!on) return [h('h2', { class: none() && 'big' }, none() ? `Connect your ${s.title.toLowerCase()}` : `${is(s)} off`), h('p', {}, `Turn ${s.many ? 'them' : 'it'} on to see ${s.what} here.`), flip, h('p', { class: 'fine' }, s.first)];
+      if (err && err.code in STEPS) return help(key, err.code, key === 'mail' ? 'Mail' : s.app || s.title, again, stop);
+      if (err) return [h('h2', { class: 'big' }, `${is(s)}n’t answering`), h('p', {}, err.message), h('p', {}, h('button', { class: 'main', 'data-key': 'again', disabled: !!trying, onclick: again }, trying ? 'Trying' : 'Try again')), h('p', { class: 'fine' }, 'Or ', stop, '.')];
+      return [h('h2', { class: 'big' }, `${is(s)} on`), h('p', {}, loading ? 'Connecting' : `Reading ${s.what}. ${line}.`), flip,
         !loading && !fresh && h('p', {}, link(s.opens === 'day' ? 'Open your day' : 'Open Messages', () => go(s.opens), 'open'))];
     }];
   }
@@ -148,7 +143,7 @@ export function createMac({ go, animate }) {
     const on = services(), ids = on.map((s) => s.id);
     const flip = (id) => saveSettings({ services: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] });
     return [[ids, fresh], () => [
-      h('h2', { class: on.length > 0 && 'big' }, on.length ? `${on.length > 2 ? `${on.length} chats` : words(on.map((s) => s.name))} ${on.length > 1 ? 'are' : 'is'} on` : 'No chats yet'),
+      h('h2', { class: on.length > 0 && 'big' }, on.length ? `${on.length > 2 ? `${on.length} chat apps` : words(on.map((s) => s.name))} ${on.length > 1 ? 'are' : 'is'} on` : 'No chat apps yet'),
       h('p', {}, on.length ? 'Sign in to each once, in Messages.' : 'Turn on the ones you use. They open in Messages.'),
       h('ul', { class: 'rows' }, SERVICES.map((s) => row(s.name, ids.includes(s.id), () => flip(s.id), `svc-${s.id}`)))]];
   }
@@ -229,16 +224,16 @@ export function createMac({ go, animate }) {
   /* ---------- its stars at home ---------- */
 
   function glance() {
-    const disk = state.system?.storage, free = disk && size(disk.free);
-    const line = free ? `${free.n} ${free.unit} free` : '';
+    // What isn't on, so pressing the name leads to it.
+    const off = Object.keys(NAMES).filter((k) => !connected(k) || state.errors[k]), line = !off.length ? 'All connected' : off.length > 1 ? `${off.length} not connected` : `${NAMES[off[0]]} not connected`;
     const star = (item, label, text, more) => [{ key: `set:${item}`, item, label, text, more, v: 1 }];
     if (none()) return { weight: 1, line, stars: star('mail', 'Connect your email', 'Connect your email', 'Then chats and calendar') };
-    const stuck = Object.keys(SOURCES).find(permission), title = stuck && `${SOURCES[stuck].title} needs permission`;
-    if (stuck) return { weight: 0.9, line, stars: star(stuck, title, title, 'See how to allow it') };
+    const stuck = Object.keys(SOURCES).filter(permission), title = words(stuck.map((k, i) => (i ? SOURCES[k].title.toLowerCase() : SOURCES[k].title)));
+    if (stuck.length) return { weight: 0.9, line: '', stars: star(stuck[0], ...Array(2).fill(`${title} ${stuck.length > 1 || SOURCES[stuck[0]].many ? 'need' : 'needs'} permission`), 'See how to allow it') };
     return { weight: 0.15, line, stars: [{ key: 'mac', v: 0.3 }] };
   }
 
-  // Opened with nothing in mind, it starts at what is stuck.
-  const start = (key) => key || Object.keys(SOURCES).find(permission);
+  // Opened with nothing in mind, it starts at what is stuck, or else at what isn't on.
+  const start = (key) => key || Object.keys(SOURCES).find(permission) || Object.keys(NAMES).find((k) => !connected(k));
   return { id: 'mac', title: 'Settings', items, centre, open, glance, find: start, ring: (g) => ring.draw(g) };
 }

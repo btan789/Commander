@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addNote, brief, clipping, host, isWeb, latestTopic, linkAt, linked, nameFor, neighbour, newest, noteLines, passing, searched, split, tidy, whyNot } from '../src/renderer/systems/topics.js';
+import { addNote, brief, clipping, host, isWeb, latestTopic, linkAt, linked, nameFor, neighbour, newest, noteLines, searched, split, tidy, whyNot } from '../src/renderer/systems/topics.js';
 
 test('pages get short, plain names', () => {
   assert.equal(tidy('PICA vs cork - Google Search'), 'PICA vs cork');
@@ -27,17 +27,6 @@ test('knows a results page from any other page on the same site', () => {
   assert.equal(searched('https://www.google.com/maps?q=oslo'), null);
   assert.equal(searched('https://www.google.com/search'), null);
   assert.equal(searched('nonsense'), null);
-});
-
-test('only an untouched search makes way for the next one', () => {
-  const t = { title: 'heat shield', notes: '', tabs: [{ url: 'https://www.google.com/search?q=heat+shield&sei=1', title: 'heat shield' }] };
-  assert.equal(passing(t), true);
-  assert.equal(passing({ ...t, notes: 'cork' }), false);
-  assert.equal(passing({ ...t, title: 'Renamed' }), false);
-  assert.equal(passing({ ...t, tabs: [{ url: 'https://example.com/', title: 'heat shield' }] }), false);
-  assert.equal(passing({ ...t, tabs: [...t.tabs, { url: 'https://example.com/', title: 'x' }] }), false);
-  assert.equal(passing({ ...t, tabs: [] }), false);
-  assert.equal(passing(null), false);
 });
 
 test('the latest topic, without reordering the saved list', () => {

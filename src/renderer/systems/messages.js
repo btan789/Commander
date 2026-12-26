@@ -6,6 +6,7 @@ import { SERVICES, unreadFromTitle } from '../services.js';
 import { page } from '../web.js';
 import { links } from '../shared.js';
 
+const KINDS = { mail: 'Email', messages: 'Texts' };
 const REST = 'rest'; // the last place, for whatever the loop has no room for
 
 /* ---------- words ---------- */
@@ -67,6 +68,7 @@ export function createMessages({ go }) {
   const frames = new Map();
   const loaded = new Map(); // message id -> { ts, text | thread | error }
   const drafts = kept('drafts'), seen = kept('seen');
+  const failed = new Set(); // whose reply couldn't be sent, until it's changed or goes
 
   const head = h('header'), log = h('div', { class: 'msg-log scroll', role: 'region' }), foot = h('footer');
   const el = h('article', { class: 'reader msg' }, head, log, foot);
@@ -110,12 +112,13 @@ export function createMessages({ go }) {
     const list = mail.filter((m) => m.kind !== 'service' || frames.has(m.service)).map((m, i) => {
       if (m.kind === 'service') return { key: m.id, title: m.from, note: m.text, bright: true, ts: m.ts, n: count(m), shape: 'page', frame: frames.get(m.service) };
       const draft = drafts.get(m.id)?.trim();
-      return { key: m.id, title: cut(m.from), name: m.from, aside: by(m, mail), note: draft ? `Draft: ${draft}` : m.subject || m.text, draft: !!draft, bright: m.unread, ts: m.ts, n: 1, m };
+      return { key: m.id, title: cut(m.from), name: m.from, aside: by(m, mail), note: draft ? `${failed.has(m.id) ? 'Not sent' : 'Draft'}: ${draft}` : m.subject || m.text, draft: !!draft, bright: m.unread, ts: m.ts, n: 1, m };
     });
     const news = list.filter((e) => e.bright);
     news.forEach((e, i) => { e.glow = Math.max(0.8, 1.5 - i * 0.12); e.say = 'Unread'; });
     for (const e of list) if (!e.bright) e.glow = 0.22;
-    return [...news, ...list.filter((e) => !e.bright),
+    // What can't be read has a place too, after what can.
+    return [...news, ...blocked().map((k) => ({ key: `bad:${k}`, title: KINDS[k], note: 'Can’t be read', bright: true, glow: 0.8, n: 0, bad: k })), ...list.filter((e) => !e.bright),
       ...svc.filter((s) => !state.serviceUnread[s.id]?.count).map((s) => ({ key: `svc:${s.id}`, title: s.name, note: 'Nothing new', bright: false, glow: 0.22, n: 0, shape: 'page', frame: frames.get(s.id) }))];
   }
 
@@ -135,6 +138,7 @@ export function createMessages({ go }) {
     known.set(REST, { key: REST, title: 'Everything else', note: n ? `${compact(n)} unread` : `${left.length} conversations`, bright: n > 0, glow: n ? 0.8 : 0.22, left });
     return ring.map((k) => known.get(k));
   }
+  const blocked = () => ['mail', 'messages'].filter((k) => state.settings[k] && state.errors[k]);
   const tally = (list) => list.reduce((n, e) => n + (e.bright ? e.n : 0), 0);
 
   function find(id) {
@@ -180,18 +184,18 @@ export function createMessages({ go }) {
 
   function centre(it) {
     if (it?.shape === 'page') return el;
-    el.classList.toggle('msg-none', !it);
-    if (!it) { setLog(['none', state.settings, state.errors, !!state.mail, !!state.messages], none); return el; }
+    el.classList.toggle('msg-none', !it || !!it.bad);
+    if (!it || it.bad) { shown = null; setLog(['none', it?.bad, state.settings, state.errors, !!state.mail, !!state.messages], () => none(it?.bad)); return el; }
     if (it.m) draw(it.m); else drawRest(it);
     if (open_ === it.key) stay(it.m);
     return el;
   }
 
-  function none() {
-    const { settings, errors } = state, on = settings.mail || settings.messages || settings.services?.length, bad = ['mail', 'messages'].find((k) => settings[k] && errors[k]);
+  function none(bad) {
+    const { settings, errors } = state, on = settings.mail || settings.messages || settings.services?.length;
     if (!bad && ((settings.mail && !state.mail) || (settings.messages && !state.messages))) return h('div', { class: 'blank' }, h('p', {}, 'Opening your messages…'));
-    return h('div', { class: 'blank' }, h('h2', { class: on && !bad && 'msg-quiet' }, !on ? 'No accounts yet' : bad ? `Can’t read your ${bad === 'mail' ? 'email' : 'messages'} yet` : 'All quiet'),
-      h('p', {}, !on ? 'Connect email, Messages or a chat service.' : bad ? errors[bad].message : 'Nobody is waiting for you.'),
+    return h('div', { class: 'blank' }, h('h2', { class: on && !bad && 'msg-quiet' }, !on ? 'No accounts yet' : bad ? `Can’t read your ${KINDS[bad].toLowerCase()}` : 'All quiet'),
+      h('p', {}, !on ? 'Connect email, texts or a chat app.' : bad ? errors[bad].message : 'Nobody is waiting for you.'),
       (!on || bad) && h('button', { class: 'main', 'data-key': 'set', onclick: () => go('mac', bad || 'mail') }, on ? 'Open settings' : 'Connect accounts'));
   }
 
@@ -251,7 +255,7 @@ export function createMessages({ go }) {
     if (writing?.id === m.id) return;
     if (m.kind === 'mail') { writing = { id: m.id }; foot.replaceChildren(h('button', { class: 'main', onclick: () => act('replyMail', m.ref) }, 'Reply in Mail')); return; }
     const box = h('textarea', { rows: '1', placeholder: `Message ${cut(m.from)}`, 'aria-label': `Message ${m.from}`,
-      oninput: () => { drafts.set(m.id, box.value); btn.disabled = !box.value.trim(); },
+      oninput: () => { failed.delete(m.id); drafts.set(m.id, box.value); btn.disabled = !box.value.trim(); },
       onblur: () => changed(), // the loop says who is still waiting for the end of it
       onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } } });
     box.value = drafts.get(m.id) || '';
@@ -263,12 +267,14 @@ export function createMessages({ go }) {
       busy = btn.disabled = true;
       try {
         await call('sendMessage', m.guid, text);
+        failed.delete(m.id);
         // Anything typed while it was on its way stays.
         box.value = box.value.trim() === text ? '' : box.value;
         drafts.set(m.id, box.value);
         const now = (state.messages || []).find((x) => x.id === m.id), body = loaded.get(m.id);
         if (body?.thread && now && body.ts === now.ts && body.thread.at(-1)?.text !== text) { loaded.set(m.id, { ...body, thread: [...body.thread, { mine: true, text, from: '', ts: Date.now() }] }); if (open_ === m.id) draw(now); }
-      } catch (err) { toast(`Not sent. ${err.message}`); }
+      } catch (err) { failed.add(m.id); toast(`Not sent. ${err.message}`); }
+      changed();
       busy = false;
       btn.disabled = !box.value.trim();
       if (box.isConnected) box.focus();
@@ -285,12 +291,12 @@ export function createMessages({ go }) {
     id: 'messages', title: 'Messages', items, centre, open, sync, find,
     glance() {
       const list = inbox(), unread = list.filter((m) => m.unread), n = unread.reduce((sum, m) => sum + count(m), 0), on = state.settings.mail || state.settings.messages || state.settings.services?.length;
-      const stuck = (state.errors.mail || state.errors.messages) && !list.length;
+      const bad = blocked().map((k) => KINDS[k].toLowerCase()).join(' or ');
       const star = (m, i) => ({ key: m.id, label: `${m.from}: ${m.subject || m.text}`, v: m.unread ? (i ? Math.max(0.24, 0.66 - i * 0.03) : 0.95) : 0.3,
         ...(m.unread && i < (unread.length > 4 ? 3 : 4) && { text: count(m) > 1 ? `${count(m)} in ${m.from}` : `${m.from} ${by(m, unread)}`.trim(), more: i === 0 && m.kind !== 'service' && (m.subject || m.text) }) });
       return {
         weight: !on ? 0.1 : unread.length ? (Date.now() - unread[0].ts < 3600000 ? 0.8 : 0.65) : 0.25,
-        line: !on ? 'Connect your accounts' : unread.length ? `${n} unread` : stuck ? 'Needs permission' : list.length ? 'All caught up' : '',
+        line: !on ? 'Connect your accounts' : unread.length ? `${n} unread${bad && `, can’t read ${bad}`}` : bad ? `Can’t read your ${bad}` : list.length ? 'All caught up' : '',
         stars: (unread.length ? unread.slice(0, 40) : list.slice(0, 1)).map(star), // what's been read makes no claim on anyone
       };
     },
