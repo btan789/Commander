@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { geometry, project, unproject, shore, swing, armRho, ARM, TOP, spot, offset, clampTo, indexAt, wraps } from '../src/renderer/orbit.js';
+import { geometry, project, onArm, along, shore, swing, armRho, ARM, TOP, spot, offset, clampTo, indexAt, wraps } from '../src/renderer/orbit.js';
 
 const TAU = Math.PI * 2;
 const SCREENS = [[1280, 720], [1280, 800], [1440, 900], [1512, 982], [1920, 1080], [2560, 1440], [3440, 1440]];
@@ -21,9 +21,19 @@ test('short lists wrap, long ones have ends', () => {
   assert.ok(wraps(9) && !wraps(10) && !wraps(1));
 });
 
-test('a place on the galaxy and a place in the window are the same place', () => {
+test('what is written has its star on the edge of the arm, at the same height', () => {
   const g = geometry(1440, 900);
-  for (const [x, y] of [[300, 40], [-210, 180], [15, -260]]) { const { phi, rho } = unproject(g, x, y), o = project(g, phi, rho); near(o.x, x); near(o.y, y); }
+  for (const side of [1, -1]) for (const y of [-190, -60, 40, 200]) {
+    const { phi, rho } = onArm(along(g, y * g.u, side), side), o = project(g, phi, rho);
+    near(o.y, y * g.u, 0.5); near(o.x, shore(g, y * g.u, side));
+  }
+});
+
+test('the open day has more of the arm than any other', () => {
+  const g = geometry(1440, 900), across = (off) => Math.abs(spot(g, off + 0.5, 7, 0).x - spot(g, off - 0.5, 7, 0).x);
+  assert.ok(across(0) > g.loop.rx * 1.2);
+  let last = spot(g, 0, 7, 0).x;
+  for (let off = 0.05; off <= 1; off += 0.05) { const { x } = spot(g, off, 7, 0); assert.ok(x > last && x - last < 60 * g.u, 'and nothing jumps as it unrolls'); last = x; }
 });
 
 test('the arms stay clear of the time and the search box', () => {

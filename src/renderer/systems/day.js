@@ -94,8 +94,13 @@ export function createDay({ go }) {
       const key = dateKey(ts), on = plan(state.calendar, ts), w = weatherOn(key), today = key === dateKey(Date.now());
       const names = !state.calendar ? '' : on.length ? on.slice(0, 2).map((r) => r.e.title || 'No title').join(', ') + (on.length > 2 ? ` and ${on.length - 2} more` : '') : 'Nothing on';
       // Each day is a stretch of the arm, midnight to midnight, and what's on it is a star at its hour.
-      const stars = on.map(({ e, whole, past }) => ({ key: e.id, label: `${e.title}, ${time(e.start)}`, at: whole ? 0.5 : along(Math.max(e.start, ts), ts), when: whole || e.start < ts ? '' : bare(e.start), v: past ? 0.2 : today ? 0.8 : 0.42 }));
-      if (today) stars.push({ key: 'now', now: true, at: along(Date.now(), ts), v: 0.7, quiet: true });
+      const stars = on.map(({ e, whole, past }) => ({ key: e.id, label: `${e.title}, ${time(e.start)}`, at: whole ? 0.5 : along(Math.max(e.start, ts), ts), when: whole || e.start < ts ? '' : bare(e.start), v: past ? 0.3 : today ? 0.8 : 0.42 }));
+      if (today) {
+        // Now never sits on top of what's about to start, or has just.
+        let at = along(Date.now(), ts);
+        for (const s of stars) if (!s.quiet && Math.abs(s.at - at) < 0.04) at = s.at + (at < s.at ? -0.04 : 0.04);
+        stars.push({ key: 'now', now: true, at, v: 0.7, quiet: true });
+      }
       return { key, title: w ? `${dayTitle(ts)} ${w.high}°` : dayTitle(ts), note: names, bright: on.length > 0, glow: (0.3 + Math.min(1, on.length * 0.4)) * (1 - i * 0.07), stars, ts };
     });
   }

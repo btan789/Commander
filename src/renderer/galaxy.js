@@ -26,38 +26,37 @@ const cloud = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 9, y * 2.1 + 4) * 0
 
 function scatter() {
   const out = [];
-  // phi, rho, area (-1 none, -2 far sky, or along and across one), depth, place on the loop, distance from it, size, light
+  // phi, rho, area (-1 none, -2 far sky, or along the arm and in from its edge), depth, place on the loop, distance from it (or, past 40, from the middle), size, light
   const add = (phi, rho, area, size, light) => {
     // On the loop each keeps roughly the angle it had, so the galaxy unwinds into it instead of scattering.
     // Near the middle it joins a hard bright front with a trail behind, as in the arms; the rest carries on
-    // round once more, further out all the way, so what was one arm still ends as one.
+    // round once more, far enough out to pass behind nothing that's written.
     const far = r() < (rho > 0.5 ? 0.8 : 0.22);
     let t, d;
     for (let i = 1; i < 12; i++) {
       t = (phi / TAU + bell() * 0.03 * i + 9) % 1;
-      d = far ? 30 + 250 * t + bell() * (14 + 34 * t) : r() < 0.3 ? -Math.abs(bell()) * 4 : Math.abs(bell()) ** 1.5 * 22;
-      if (r() < (((cloud(t * 34, d * 0.07 + 50) - 0.28) * 3) ** 2 + 0.06) * (far ? Math.min(1, t * 9, (1 - t) * 6) : 1)) break;
+      d = far ? 590 + 60 * t + bell() * 34 : r() < 0.3 ? -Math.abs(bell()) * 4 : Math.abs(bell()) ** 1.5 * 22;
+      if (r() < (((cloud(20 + 6 * Math.cos(t * TAU), 20 + 6 * Math.sin(t * TAU) + d * 0.07) - 0.28) * 3) ** 2 + 0.06)) break;
     }
     out.push(phi, rho, area, r(), t, d, size, light);
   };
   const size = () => 0.95 + r() ** 14 * 1.9;
-  // The arms: a hard bright front on the inside, trailing away behind, broken into clouds.
-  for (let i = 0; i < 260000 && out.length < 62000 * 8; i++) {
-    const arm = r() < 0.5 ? 0 : 1, x = -0.5 + 5.9 * r() ** 0.92, wide = 0.035 + 0.02 * x;
-    const d = r() < 0.3 ? -Math.abs(bell()) * wide * 0.35 : Math.abs(bell()) ** 1.3 * wide * 2.6;
-    const rho = armRho(x) + d;
+  // The arms: a hard bright edge on the outside, where the type is, trailing away behind it, broken into clouds.
+  const edge = (wide) => (r() < 0.32 ? Math.abs(bell()) * wide * 0.16 : -(Math.abs(bell()) ** 1.35) * wide);
+  for (let i = 0; i < 260000 && out.length < 58000 * 8; i++) {
+    const arm = r() < 0.5 ? 0 : 1, x = -0.5 + 5.9 * r() ** 0.92, d = edge(0.075 + 0.045 * x), rho = armRho(x) + d;
     if (rho < 0.012) continue;
     const c = cloud(x * 5 + arm * 40, d * 26 + x * 1.5 + arm * 9);
     if (r() > ((c - 0.3) * 3.4) ** 2 + 0.05) continue;
-    add(ARM.from + x + arm * Math.PI, rho, -1, size(), (0.15 + 0.85 * r() ** 2.8) * (d < 0 ? 1.2 : 1 - Math.min(0.6, d * 1.6)));
+    add(ARM.from + x + arm * Math.PI, rho, -1, size(), (0.1 + 0.62 * r() ** 2.8) * Math.min(1, 0.25 + 0.6 * Math.max(0, x)) * (d > 0 ? 1.2 : Math.max(0.3, 1 + d * 2.2)));
   }
   // The light around the dark middle, and the thin disc everything else floats in.
   for (let i = 0; i < 15000; i++) add(r() * TAU, 0.004 + 0.034 * -Math.log(1 - r() * 0.98), -1, 0.95, 0.1 + 0.55 * r() ** 2.4);
   for (let i = 0; i < 16000; i++) { const rho = 0.02 + 1.5 * r() ** 1.2, phi = r() * TAU; if (cloud(phi * 3, rho * 9) > 0.44) add(phi, rho, -1, size(), 0.07 + 0.3 * r() ** 3); }
   // Each area gathers its own.
-  for (let area = 0; area < 6; area++) for (let i = 0; i < 2300; i++) add(bell() * 0.62, bell() * (r() < 0.6 ? 0.03 : 0.075), area, size(), 0.12 + 0.75 * r() ** 2.6);
+  for (let area = 0; area < 6; area++) for (let i = 0; i < 3400; i++) add(bell() * 0.62, edge(0.12), area, size(), 0.12 + 0.75 * r() ** 2.6);
   // The glow of all the stars too faint to see one by one.
-  for (let i = 0; i < 460; i++) { const arm = r() < 0.5 ? 0 : 1, x = -0.3 + 5.4 * r() ** 0.8, rho = armRho(x) + 0.03 + Math.abs(bell()) * (0.02 + 0.03 * x); if (cloud(x * 5 + arm * 40, rho * 6) > 0.4) add(ARM.from + x + arm * Math.PI, rho, -1, 60 + r() * 70, 0.016 + 0.016 * r()); }
+  for (let i = 0; i < 460; i++) { const arm = r() < 0.5 ? 0 : 1, x = -0.3 + 5.4 * r() ** 0.8, rho = armRho(x) - 0.03 - Math.abs(bell()) * (0.02 + 0.03 * x); if (cloud(x * 5 + arm * 40, rho * 6) > 0.4) add(ARM.from + x + arm * Math.PI, rho, -1, 60 + r() * 70, 0.016 + 0.016 * r()); }
   // The far sky.
   for (let i = 0; i < 700; i++) add(r() * 2 - 1, r() * 2 - 1, -2, 0.9 + r() ** 6 * 1.1, 0.1 + 0.6 * r() ** 3);
   // Shuffled, so that any part of the list is a thinner picture of the whole.
@@ -71,7 +70,7 @@ function scatter() {
 const VERT = `#version 300 es
 in vec4 a; in vec4 b;
 uniform vec2 half_; uniform float dpr, u, turn, wide, fly, zoom, open_, page, pos, count;
-uniform vec4 disc; uniform vec2 door; uniform vec4 area[6]; uniform vec4 span[6]; uniform vec4 path[${ACROSS + 1}]; uniform float knot[11];
+uniform vec4 disc; uniform vec2 door; uniform vec4 area[6]; uniform vec4 path[${ACROSS + 1}]; uniform float knot[11];
 uniform vec4 box[${BOXES}]; uniform float hold[${BOXES}]; uniform int held;
 out float light; out float soft;
 void main() {
@@ -86,26 +85,26 @@ void main() {
     if (a.z > -.5) light *= area[int(a.z)].z;
     if (e < 1.) {
       float phi = a.x, rho = a.y;
-      if (a.z > -.5) { vec4 c = area[int(a.z)], s = span[int(a.z)]; phi = c.x + a.x * s.x; rho = c.y + a.x * s.y + a.y; }
+      if (a.z > -.5) { vec4 c = area[int(a.z)]; float x = c.x + a.x * c.y, o = max(0., x - ${ARM.x1.toFixed(3)}); phi = c.w + x; rho = ${ARM.a.toFixed(3)} + ${ARM.b.toFixed(3)} * x + ${ARM.c.toFixed(3)} * o * o + a.y; }
       phi += turn;
       d = vec2(sin(phi), -cos(phi) * disc.y) * exp(rho + wide) * disc.x;
       d = vec2(d.x * disc.z - d.y * disc.w, d.x * disc.w + d.y * disc.z);
       // Flying in: near stars rush past and look bigger as they go, far ones hardly move.
-      if (zoom > 1.) { float z = pow(zoom, .55 + .9 * depth); d = (d - door * fly) * z; k = 1. + (z - 1.) * .4 * (1. - e); }
+      if (zoom > 1.) { float z = pow(zoom, .75 + .5 * depth); d = (d - door * fly) * z; k = 1. + (z - 1.) * .4 * (1. - e); }
     }
     if (e > 0.) {
       float off = mod(b.x * count - pos + count * .5, count) - count * .5;
       float s = clamp((off / count + .5) * ${ACROSS}., 0., ${ACROSS}. - .001);
       vec4 l = mix(path[int(s)], path[int(s) + 1], fract(s));
-      q = l.xy + normalize(l.zw + 1e-5) * b.y * u;
+      q = b.y < 40. ? l.xy + normalize(l.zw + 1e-5) * b.y * u : normalize(l.xy + 1e-5) * b.y * u;
       light *= mix(1., smoothstep(0., 6., length(l.zw)), e); // at the very bottom the loop can stand still, and would draw a line
       // Around each thing on the loop its dust gathers; between them it thins out.
       float near = floor(off + pos + .5), away = off + pos - near;
       float gather = exp(-away * away * 11.) * knot[int(clamp(near - floor(pos + .5) + 5., 0., 10.))];
-      light *= mix(1., b.y < 26. ? .14 + 1.15 * gather : .85, e);
+      light *= mix(1., b.y < 40. ? .14 + 1.15 * gather : .85, e);
       if (b.z > 30.) light *= 1. - .6 * e;
       // Beside a page the arm keeps close to the edge, and fades where the list stops.
-      light *= mix(1., (b.y < 26. ? 1. : .12) * smoothstep(0., .5, count * .5 - abs(off)), page * e);
+      light *= mix(1., (b.y < 40. ? 1. : .12) * smoothstep(0., .5, count * .5 - abs(off)), page * e);
     }
     p = mix(d, q, e);
   }
@@ -156,7 +155,11 @@ export function createGalaxy(canvas) {
   function draw(f, all = share === 1) {
     last = f;
     clearTimeout(resting);
-    if (!f.moving && !all) resting = setTimeout(() => draw(f, true), 400);
+    if (!f.moving && !all) {
+      // Pointing at something is no reason to thin the galaxy: the picture stays as it is until that has settled.
+      resting = setTimeout(() => draw(f, true), f.warming ? 40 : 400);
+      if (f.warming) return;
+    }
     const now = performance.now(), took = now - before;
     slow = before && took > 19 ? slow + 1 : 0;
     if (slow > 2) { share = Math.max(0.25, share * Math.max(0.3, Math.min(0.7, 16 / took))); slow = 0; }
@@ -168,7 +171,7 @@ export function createGalaxy(canvas) {
     set('half_', g.W / 2, g.H / 2); set('dpr', dpr); set('u', g.u); set('disc', R, tilt, Math.cos(lean), Math.sin(lean));
     set('turn', f.turn); set('wide', f.wide); set('fly', f.p); set('zoom', f.zoom); set('open_', f.p); set('door', f.door.x, f.door.y);
     set('page', f.q); set('pos', f.pos); set('count', count); set('bright', f.bright * part ** -0.45);
-    gl.uniform4fv(at('area'), f.areas); gl.uniform4fv(at('span'), f.spans);
+    gl.uniform4fv(at('area'), f.areas);
     if (f.p) {
       const p = Array.from({ length: ACROSS + 1 }, (_, i) => spot(g, (i / ACROSS - 0.5) * count, f.n > 9 ? 9 : f.n, f.q));
       p[0].x = p[ACROSS].x; p[0].y = p[ACROSS].y;

@@ -120,7 +120,7 @@ export function createMessages({ go }) {
       const all = inbox(), unread = all.filter((m) => m.unread), n = unread.reduce((sum, m) => sum + (state.serviceUnread[m.service]?.count || 1), 0), on = state.settings.mail || state.settings.messages || state.settings.services?.length;
       const stuck = (state.errors.mail || state.errors.messages) && !all.length;
       const star = (m, i) => ({ key: m.id, label: `${m.from}: ${m.subject || m.text}`, v: m.unread ? (i ? Math.max(0.24, 0.66 - i * 0.03) : 0.95) : 0.05 + 0.2 * (brightness(m.ts) - 110) / 145,
-        ...(m.unread && i < 4 && { text: m.from, more: i === 0 && (m.subject || m.text) }) });
+        ...(m.unread && i < 3 && { text: m.from, more: i === 0 && (m.subject || m.text) }) });
       return {
         weight: !on ? 0.1 : unread.length ? (Date.now() - unread[0].ts < 3600000 ? 0.8 : 0.65) : 0.25,
         line: !on ? 'Connect your accounts' : unread.length ? `${n} unread` : stuck ? 'Needs permission' : all.length ? 'All caught up' : '',

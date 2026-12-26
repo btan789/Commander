@@ -78,6 +78,8 @@ document.documentElement.addEventListener('pointerleave', () => point(null));
 addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) point(e.target); });
 
 const fold = (t) => Math.min(1, Math.max(0, t));
+// Whether anything travels, or only brightens where it is.
+const stir = () => { const n = [...running.keys()], moving = lean !== 0 || n.some((k) => k !== 'pulse' && k !== 'lines' && !k.startsWith('heat ')); return { moving, warming: !moving && n.length > 0 }; };
 function draw() {
   const away = turn + lean, still_ = 1 - fold(Math.abs(turn) * 5), n = list.length; // type at home gives way as soon as it turns
   const homeA = fold(1 - p * 4), innerA = fold((p - 0.6) / 0.4);
@@ -88,10 +90,10 @@ function draw() {
   // The middle is always true black: more of it while a search or an area is open.
   const tall = 110 + 150 * asking, middle = { x: g.cx - 160 * g.u, y: g.cy - tall * g.u, w: 320 * g.u, h: (tall + 110) * g.u, hold: homeA };
   if (p > 0.5) Object.assign(middle, { x: g.cx - 205 * g.u, y: g.loop.cy - 180 * g.u, w: 410 * g.u, h: 370 * g.u, hold: innerA });
-  const told = { x: g.cx - 150 * g.u, y: g.cy + 118 * g.u, w: 300 * g.u, h: 14 * g.u, hold: hot && !hot.startsWith('sys:') ? homeA : 0 };
+  const told = { x: g.cx - 150 * g.u, y: g.cy + 118 * g.u, w: 300 * g.u, h: 30 * g.u, hold: hot && !hot.startsWith('sys:') ? homeA : 0 };
   const boxes = [pod, middle, told, ...(sample ? [sample] : []), ...(homeA && turn !== 0 && comingBox ? [{ ...comingBox, hold: homeA * (1 - still_) }] : []),
     ...(p < 1 ? home.boxes().map((b) => ({ ...b, hold: homeA * still_ * (1 - asking) })) : []), ...(p ? innerBoxes(placed, n).map((b) => ({ ...b, hold: b.hold * innerA })) : [])];
-  sky.draw({ moving: running.size > 0 || lean !== 0, home: scene, items: placed, n, dpr, p, q, pos: pos + (here ? lean : 0), turn: angle, leaving: away, asking, reveal, door, boxes, heat, hot, lit, pulse });
+  sky.draw({ ...stir(), home: scene, items: placed, n, dpr, p, q, pos: pos + (here ? lean : 0), turn: angle, leaving: away, asking, reveal, door, boxes, heat, hot, lit, pulse });
 
   homeEl.style.opacity = homeA;
   const z = 1 + p * 2;

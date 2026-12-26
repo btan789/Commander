@@ -2,13 +2,11 @@
 // What needs the person now is set large; a quiet area is one small line beside its stars.
 import { h, fill, weatherLine } from './util.js';
 import { state } from './state.js';
-import { ARM, armRho, project, shore, unproject } from './orbit.js';
-
-const TAU = Math.PI * 2;
+import { along, onArm, project, shore } from './orbit.js';
 
 const LEAD = 0.6, NEWS = 0.45; // how much something must matter to be set large, and to be written out at all
 const SIDES = { messages: 1, day: 1, research: 1, apps: -1, mac: -1, ai: -1 };
-const REST = { messages: -212, day: 8, research: 206, ai: -200, mac: 4, apps: 196 }; // where each would like to be, in u from the middle
+const REST = { messages: -132, day: 62, research: 214, ai: -196, mac: -62, apps: 120 }; // where each would like to be, in u from the middle
 
 const wander = (i) => Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1; // the same irregular place every time
 
@@ -24,14 +22,12 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
   let shown = [];
 
   function make(sys, gl, level) {
-    const lead = gl.stars.find((s) => s.text && !s.now);
-    const parts = level === 'quiet' && !gl.words ? [] : gl.stars.filter((s) => s.text);
+    const lead = gl.stars.find((s) => s.text && !s.now), parts = level === 'quiet' && !gl.list ? [] : gl.stars.filter((s) => s.text);
     const press = (s) => ({ 'data-key': s.key, 'aria-label': s.label, onclick: s.run || (() => go(sys.id, s.item || s.key)), ...hoverable(s.key) });
-    const rows = gl.words ? [{ el: h('div', { class: 'words' }, parts.map((s) => h('button', press(s), s.icon && h('img', { src: s.icon, alt: '' }), s.text))) }]
-      : parts.map((s) => ({ s, el: h('button', { class: `row${s === lead ? ` ${level}` : ''}${s.now ? ' now' : ''}${s === lead && s.text.length > 30 ? ' long' : ''}`, ...press(s) }, h('b', {}, s.text), s.more && h('small', {}, s.more)) }));
+    const rows = parts.map((s) => ({ s, el: h('button', { class: `row${s === lead ? ` ${level}` : ''}${s === lead && s.text.length > 30 ? ' long' : ''}`, ...press(s) }, h('b', {}, s.icon && h('img', { src: s.icon, alt: '' }), s.text), s.more && h('small', {}, s.more)) }));
     rows.push({ el: h('button', { class: 'name', 'data-key': `sys:${sys.id}`, 'aria-label': `${sys.title}. ${gl.line}`, onclick: () => go(sys.id), ...hoverable(`sys:${sys.id}`) }, h('b', {}, sys.title), ' ', gl.line) });
     // Stars nobody has written beside can still be pointed at.
-    const loose = gl.stars.filter((s) => gl.words || !parts.includes(s)).map((s) => ({ s, el: h('button', { class: 'point', tabindex: '-1', ...press(s) }) }));
+    const loose = gl.stars.filter((s) => !parts.includes(s)).map((s) => ({ s, el: h('button', { class: 'point', tabindex: '-1', ...press(s) }) }));
     for (const s of gl.stars) labels.set(s.key, s.label);
     labels.set(`sys:${sys.id}`, '');
     const side = SIDES[sys.id];
@@ -40,7 +36,7 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
 
   // Each row starts at the edge of the arm, so the arm is the margin the type is set to.
   function layout(g) {
-    const { u, cx, cy } = g, gap = 17 * u, rim = 20 * u;
+    const { u, cx, cy } = g, gap = 19 * u, rim = 20 * u;
     for (const side of [1, -1]) {
       const column = shown.filter((c) => c.side === side).sort((a, b) => REST[a.id] - REST[b.id]);
       for (const c of column) c.y = REST[c.id] * u;
@@ -51,14 +47,17 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
           for (const r of c.rows) {
             const line = r.line ||= parseFloat(getComputedStyle(r.el.firstElementChild || r.el).lineHeight) / 2;
             r.y = y + line;
-            r.x = shore(g, r.y, side) + side * gap;
+            // All of it clears the arm, down to its last line.
+            const foot = r.y + Math.max(0, (r.tall || 0) - 2.2 * line), [x, low] = [r.y, foot].map((v) => side * shore(g, v, side));
+            r.x = side * (Math.max(x, low) + gap);
+            r.star = low > x + gap ? (r.y + foot) / 2 : r.y;
             r.el.style.maxWidth = `${g.W / 2 - rim - Math.abs(r.x)}px`;
             r.tall = r.el.offsetHeight;
             y += r.tall; c.tall += r.tall;
           }
         }
         // Keep to the window, and out of each other's way.
-        const space = 20 * u, top = -cy + 26 * u, end = cy - 60 * u;
+        const space = 34 * u, top = -cy + 34 * u, end = cy - 66 * u;
         const settle = (list, dir, wall) => { let edge = wall; for (const c of list) { const half = c.tall / 2; c.y = dir > 0 ? Math.max(c.y, edge + half) : Math.min(c.y, edge - half); edge = c.y + dir * (half + space); } };
         settle(column, 1, top); settle([...column].reverse(), -1, end); settle(column, 1, top);
       }
@@ -71,26 +70,17 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
         r.top = cy + r.y - r.line;
         r.el.style.translate = `${r.left}px ${r.top}px`;
       }
-      const place = (s, x, y) => ({ ...s, ...unproject(g, x, y) });
-      const stars = c.rows.filter((r) => r.s).map((r) => place(r.s, r.x - side * gap, r.y));
-      // A quiet line has the brightest of its stars beside it.
-      const name = c.rows.at(-1), main = !stars.length && !c.gl.words && [...c.loose].sort((a, b) => b.s.v - a.s.v)[0];
-      if (main) { stars.push(place(main.s, name.x - side * gap, name.y)); main.el.style.translate = `${cx + name.x - side * gap}px ${cy + name.y}px`; }
-      // The rest lie along the arm itself, just inside the type, close together but never on top of one another.
-      const mid = unproject(g, shore(g, c.y, side), c.y), loose = c.loose.filter((l) => l !== main), n = loose.length, arm = side > 0 ? 0 : Math.PI;
-      const inArm = (phi) => armRho((((phi - ARM.from - arm) % TAU) + TAU) % TAU), step = Math.min(0.062, 1.7 / Math.max(1, n));
-      loose.forEach(({ s, el: hit }, i) => {
-        const phi = mid.phi + (c.gl.words ? i - n - 0.4 : n > 9 ? 3 - i : i - (n - 1) / 2) * step, rho = inArm(phi) - (main ? 0.06 : 0.02) - wander(i) * 0.085, o = project(g, phi, rho);
-        stars.push({ ...s, phi, rho });
-        hit.style.translate = `${cx + o.x}px ${cy + o.y}px`;
-      });
-      c.stars = stars;
-      // Its dust runs the length of what's written, from the first star to the last and a little past.
-      const written = c.rows.filter((r) => r.s), glow = 0.4 + 1.1 * c.gl.weight;
-      if (!written.length) { const phi = mid.phi - (c.gl.words ? 0.2 : 0); Object.assign(c, { phi, rho: inArm(phi), span: [0.42, ARM.b * 0.42], glow }); continue; }
-      const end = (y) => unproject(g, shore(g, y, side) - side * gap, y), a = end(written[0].y - 30 * u), b = end(written.at(-1).y + 30 * u);
-      const turn = Math.atan2(Math.sin(b.phi - a.phi), Math.cos(b.phi - a.phi));
-      Object.assign(c, { phi: a.phi + turn / 2, rho: (a.rho + b.rho) / 2, span: [turn, b.rho - a.rho], glow });
+      // What's written has its star on the edge of the arm. A quiet line has the brightest of its stars.
+      const name = c.rows.at(-1), main = c.rows.length === 1 && [...c.loose].sort((a, b) => b.s.v - a.s.v)[0];
+      const at = c.rows.filter((r) => r.s || main).map((r) => along(g, r.star, side));
+      const from = Math.min(...at, along(g, name.y, side)), to = Math.max(...at, from);
+      const put = (l, o) => { const { x, y } = project(g, o.phi, o.rho); l.el.style.translate = `${cx + x}px ${cy + y}px`; return { ...l.s, ...o }; };
+      c.stars = main ? [put(main, onArm(from, side))] : c.rows.filter((r) => r.s).map((r, i) => ({ ...r.s, ...onArm(at[i], side) }));
+      // The rest have sunk into the dust inside the arm: a few around the middle of it, many in a trail behind.
+      const loose = c.loose.filter((l) => l !== main), n = loose.length, step = Math.min(0.075, 1.75 / Math.max(1, n));
+      loose.forEach((l, i) => c.stars.push(put(l, onArm(n > 4 ? from - 0.1 - i * step : from + (i % 2 ? 1 : -1) * (0.07 + 0.045 * i), side, 0.045 + wander(i) * 0.075))));
+      // Its own dust is as long as what's written, and as bright as it matters.
+      Object.assign(c, { x: (from + to) / 2, half: (to - from) / 2 + 0.24, glow: 0.16 + 1.5 * c.gl.weight ** 1.6 }, onArm((from + to) / 2, side));
     }
   }
 

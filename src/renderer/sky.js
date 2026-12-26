@@ -1,6 +1,6 @@
 // Everything that can be pointed at is a star, drawn here in front of the dust, with the lanes between them.
 import { createGalaxy } from './galaxy.js';
-import { project, spot } from './orbit.js';
+import { ARM, armTurn, project, spot } from './orbit.js';
 
 const TAU = Math.PI * 2;
 export const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -20,27 +20,29 @@ export function createSky(canvas) {
   // A star: a hard bright point, and a little of its light around it. Bigger and whiter means it matters more now.
   function star(x, y, v, a, rgb = WHITE) {
     if (a < 0.02) return;
-    const u = g.u, r = (1.5 + 3.9 * v) * u, c = rgb.join(' '), lit = (rgb === WHITE ? 0.42 + 0.58 * clamp(v * 1.6) : 1) * a;
-    // Over white dust ruby would turn pink, so it sits on black of its own.
-    if (rgb === RUBY) { ctx.fillStyle = `rgb(0 0 0 / ${a})`; ctx.beginPath(); ctx.arc(x, y, r * 2, 0, TAU); ctx.fill(); }
+    const u = g.u, r = (1.2 + 5.2 * Math.max(0, v) ** 1.5) * u, c = rgb.join(' '), lit = (rgb === WHITE ? 0.42 + 0.58 * clamp(v * 1.6) : 1) * a;
+    // Each sits on a little black of its own, so it is never lost in white dust; ruby would turn pink over it.
+    ctx.fillStyle = `rgb(0 0 0 / ${a * (rgb === RUBY ? 1 : 0.7)})`; ctx.beginPath(); ctx.arc(x, y, r + (rgb === RUBY ? r : 2.6 * u), 0, TAU); ctx.fill();
     const reach = r * (rgb === WHITE ? 3.4 : 4.6), halo = ctx.createRadialGradient(x, y, r * 0.8, x, y, reach);
     halo.addColorStop(0, `rgb(${c} / ${0.34 * lit})`); halo.addColorStop(0.4, `rgb(${c} / ${0.09 * lit})`); halo.addColorStop(1, `rgb(${c} / 0)`);
     ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, reach, 0, TAU); ctx.fill();
     ctx.fillStyle = `rgb(${c} / ${lit})`; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
   }
 
-  // A lane of light runs from one star to another inside the arm: it falls in from each and follows the
-  // curve between them, further in the further it goes, so lanes nest and never cross what's written.
+  // A lane of light runs from one star to another inside the arm, further in the further it goes.
   function lane(place, p, q, warm, a, pulse) {
-    const turn = ((q.phi - p.phi + Math.PI * 3) % TAU) - Math.PI, low = Math.max(0.05, 0.12 - Math.abs(turn) * 0.035), bend = 2.2 + Math.abs(turn) * 2, N = 60;
-    const at = (t) => place(p.phi + turn * mix(t, smooth(t), 0.5), low + (p.rho - low) * (1 - t) ** bend + (q.rho - low) * t ** bend);
+    const turn = ((q.phi - p.phi + Math.PI * 3) % TAU) - Math.PI, bow = Math.min(0.2, 0.05 + Math.abs(turn) * 0.09), N = 60;
+    const at = (t) => place(p.phi + turn * t, Math.max(0.03, mix(p.rho, q.rho, t) - bow * Math.sin(Math.PI * t)));
+    // At rest it is a thread of dust, and a line only while one of its ends is pointed at.
     ctx.beginPath();
     for (let i = 0; i <= N; i++) { const o = at(i / N); ctx.lineTo(o.x, o.y); }
-    ctx.lineWidth = mix(1, 2, warm) * g.u; ctx.strokeStyle = `rgb(255 255 255 / ${mix(0.3, 0.95, warm) * a})`;
+    ctx.setLineDash(warm ? [] : [0, 5 * g.u]);
+    ctx.lineWidth = mix(1.6, 1.8, warm) * g.u; ctx.strokeStyle = `rgb(255 255 255 / ${mix(0.7, 0.95, warm) * a})`;
     ctx.stroke();
     // A spark runs from what you point at to what it's joined to.
     if (pulse == null) return;
-    for (let i = 0; i < 9; i++) { const t = pulse * 1.3 - i * 0.03; if (t > 0 && t < 1) { const o = at(t); star(o.x, o.y, 0.7 - i * 0.07, 1 - i / 9); } }
+    ctx.fillStyle = '#fff';
+    for (let i = 0; i < 24; i++) { const t = pulse * 1.25 - i * 0.01; if (t > 0 && t < 1) { const o = at(t); ctx.beginPath(); ctx.arc(o.x, o.y, (3.4 - i * 0.12) * g.u, 0, TAU); ctx.fill(); } }
   }
 
   // f: what the galaxy is doing. See draw() in app.js.
@@ -49,11 +51,11 @@ export function createSky(canvas) {
     const wide = f.asking * 0.42 - (1 - f.reveal) * 0.45, turn = f.turn - (1 - f.reveal) * 0.5;
     const place = (phi, rho) => { const o = project(g, phi + turn, rho + wide); return { x: g.cx + (o.x - f.door.x * go) * zoom, y: g.cy + (o.y - f.door.y * go) * zoom }; };
 
-    const areas = new Float32Array(24), spans = new Float32Array(24), knots = new Float32Array(11);
-    home.clusters.forEach((c, i) => { areas.set([c.phi, c.rho, c.glow * (1 + 0.8 * f.heat(`sys:${c.id}`)), 0], i * 4); spans.set(c.span, i * 4); });
+    const areas = new Float32Array(24), knots = new Float32Array(11);
+    home.clusters.forEach((c, i) => { areas.set([c.x, c.half, c.glow * (1 + 0.8 * f.heat(`sys:${c.id}`)), ARM.from + armTurn(c.side)], i * 4); });
     const mid = Math.floor(f.pos + 0.5);
     for (const it of f.items) { const k = Math.round(it.off + f.pos) - mid + 5; if (k >= 0 && k < 11) knots[k] = it.glow * (1 + 0.7 * f.heat(`star:${it.key}`)); }
-    dust.draw({ g, moving: f.moving, p: go, turn, wide, zoom, door: f.door, pos: f.pos, n: Math.max(1, f.n), q: f.q, knots, areas, spans, boxes: f.boxes, bright: f.reveal * mix(1, 0.5, f.asking) });
+    dust.draw({ g, moving: f.moving, warming: f.warming, p: go, turn, wide, zoom, door: f.door, pos: f.pos, n: Math.max(1, f.n), q: f.q, knots, areas, boxes: f.boxes, bright: f.reveal * mix(1, 0.5, f.asking) });
 
     ctx.setTransform(f.dpr, 0, 0, f.dpr, 0, 0);
     ctx.clearRect(0, 0, g.W, g.H);

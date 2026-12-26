@@ -191,7 +191,7 @@ export function createApps() {
     },
     glance() {
       const on = state.running || [];
-      return { weight: 0.3, words: true, line: on.length ? `${on.length} open` : state.running ? 'None open' : '', stars: on.slice(0, 9).map((a) => ({ key: `app:${a.path}`, label: a.name, text: a.name, icon: a.icon, v: 0.42, run: () => act('openApp', a.path) })) };
+      return { weight: 0.3, list: true, line: on.length ? `${on.length} open` : state.running ? 'None open' : '', stars: on.slice(0, 9).map((a) => ({ key: `app:${a.path}`, label: a.name, text: a.name, icon: a.icon, v: 0.42, run: () => act('openApp', a.path) })) };
     },
   };
 }
