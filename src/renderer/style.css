@@ -6,7 +6,7 @@
   --star: #fff;
   --soft: #a6a6a6;
   --swell: cubic-bezier(.3, 1.7, .5, 1); /* a little past, then back */
-  --grey: grayscale(1) contrast(.82) brightness(1.2); /* an app's icon at rest: a black one still shows on black */
+  --grey: grayscale(1) contrast(.6) brightness(1.16); /* an app's icon at rest: neither a black one nor a white one stands out */
   --ruby: #e0115f; /* now, and nothing else */
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -61,6 +61,8 @@ input::placeholder, textarea::placeholder { color: #8c8c8c; opacity: 1; }
 
 .system > * { position: absolute; left: 0; top: 0; width: max-content; }
 .system.left > * { text-align: right; }
+.system .row::before { content: ""; position: absolute; inset: 0 100% 0 auto; width: calc(var(--u) * 30); } /* its star is part of it */
+.system.left .row::before { inset: 0 auto 0 100%; }
 .system :is(.row, .name) { display: block; padding-bottom: calc(var(--u) * 5); font-size: calc(var(--u) * 16); line-height: 1.28; color: #e4e4e4; }
 .system .row b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; font-weight: 560; font-size: calc(var(--u) * 17); line-height: 1.28; }
 .system .row small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: calc(var(--u) * 15.5); line-height: 1.32; color: #c8c8c8; }
@@ -190,7 +192,7 @@ h2 { font-size: 26px; font-weight: 640; font-stretch: 108%; line-height: 1.2; te
 .scrim { position: absolute; inset: 0; background: rgb(0 0 0 / .92); }
 #overlay .askbox { --u: calc(100vh / 720); position: absolute; top: 24vh; left: 50%; width: calc(var(--u) * 470); margin: 0; transform: translateX(-50%); }
 input[type=range] { accent-color: var(--star); width: 160px; }
-#toast { position: fixed; bottom: 12vh; left: 50%; transform: translateX(-50%); z-index: 9; }
+#toast { position: fixed; bottom: 7.2vh; left: 50%; transform: translateX(-50%); z-index: 9; }
 #toast p { background: var(--star); color: #000; padding: 11px 20px; border-radius: 22px; max-width: 70ch; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

@@ -164,7 +164,7 @@ const pages = h('div', { class: 'pages' });
 const around = h('div', { class: 'around' }), over = h('div', { class: 'over' });
 const bar = h('div', { class: 'bar' }); // under a page: whatever the open system puts there
 innerEl.append(centre, where, bar, homeBtn, around, over, pages); // pages last, so Tab reaches everything else before going into one
-innerEl.addEventListener('click', (e) => { if (e.target === innerEl) go('home'); }); // so does the empty sky
+innerEl.addEventListener('click', (e) => { if (e.target === innerEl && e.detail < 2) go('home'); }); // so does the empty sky, unless a double click has just turned something out from under it
 const controls = createControls({ go });
 $('controls').append(controls.el);
 
@@ -437,7 +437,8 @@ addEventListener('keydown', (e) => {
   }
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && document.activeElement.value !== '';
   if (!typing && !overlay.className && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); step(e.key === 'ArrowRight' ? 1 : -1); }
-  else if (!here && !overlay.className && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== ' ') ask.input.focus();
+  // Typing searches, wherever it isn't already going into something.
+  else if (!overlay.className && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== ' ' && (!here || !document.activeElement?.matches('input, textarea, select, [contenteditable], webview, iframe'))) openSearch();
 });
 
 onEvent('data', ({ key: k, value, error }) => {

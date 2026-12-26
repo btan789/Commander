@@ -1,9 +1,10 @@
 import { h, fill } from '../util.js';
 import { state, call, act, saveSettings, toast } from '../state.js';
 import { disc } from '../shared.js';
-import { GROUPS, groupApps, groupOf, move, whoIs } from './app-groups.js';
+import { GROUPS, groupApps, groupOf, move, sizes, whoIs } from './app-groups.js';
 
 const HOLD = 500; // ms of pressing that asks for more
+const FEW = 7; // open apps there is room for beside a group's name
 const count = (g) => (g.open ? `${g.open} open` : `${g.apps.length} ${g.apps.length === 1 ? 'app' : 'apps'}`);
 
 export function createApps() {
@@ -23,11 +24,20 @@ export function createApps() {
 
   /* ---------- the ring ---------- */
 
-  // A group is a name and how many are open. Pointed at, it shows the first few apps in it instead of the number.
+  // A group is a name, and what's open in it: the same grey icons as on home, and as quick to switch to.
+  // Pointed at, it shows a few of the rest too.
+  // The second click of two may land here as the ring turns under it, and opens nothing.
+  const mini = (a) => h('span', { onclick: (e) => { e.stopPropagation(); if (e.detail < 2) launch(a); } }, disc(a), h('em', {}, a.name));
   function face(g) {
-    const few = g.apps.slice(0, 5), sig = JSON.stringify(few.map((a) => [a.path, a.name, !!a.icon]));
-    const f = faces.get(g.id) || { el: h('span', { class: 'apps-few', 'aria-hidden': 'true' }) };
-    if (f.sig !== sig) { f.sig = sig; f.el.replaceChildren(...few.map(disc)); faces.set(g.id, f); }
+    const on = g.apps.slice(0, g.open), shown = on.length > FEW ? on.slice(0, FEW - 1) : on, more = on.length - shown.length;
+    const rest = g.apps.slice(g.open, g.open + Math.max(0, 5 - g.open));
+    const f = faces.get(g.id) || { el: h('span', { 'aria-hidden': 'true' }) }, sig = JSON.stringify([more, [...shown, ...rest].map((a) => [a.path, a.name, !!a.icon, a.pid])]);
+    if (f.sig !== sig) {
+      f.sig = sig;
+      f.el.className = `apps-few${on.length ? ' some' : ''}`;
+      fill(f.el, shown.map(mini), more > 0 && `${more} more`, rest.length > 0 && h('span', { class: 'apps-shut' }, rest.map(mini)));
+      faces.set(g.id, f);
+    }
     return f.el;
   }
 
@@ -156,11 +166,11 @@ export function createApps() {
     }
     shelf.dataset.of = key;
     order = apps.map((a) => a.path);
-    // What's open is large and comes first. All of it is as large as there is room for.
+    // What's open is large and comes first, and nothing closed is ever as large, whichever group it's in.
     if (!still) large = new Set(apps.filter((a) => a.pid).map((a) => a.path));
     const top = apps.filter((a) => large.has(a.path)).length, rest = apps.length - top;
-    const alone = (n) => (n > 12 ? [42, 87] : n > 5 ? [64, 100] : n > 3 ? [78, 104] : [96, 142]); // size and room for each, in u
-    const [s, room] = !top || rest > 12 ? alone(rest) : rest > 5 ? [54, 86] : [62, 100], [big, wide] = rest > 12 ? [56, 87] : alone(top);
+    const { closed: [s, room], open: [big, wide] } = sizes(rest, top);
+    shelf.classList.toggle('full', rest > 12);
     for (const [k, v] of Object.entries({ '--rest': s, '--room': room, '--large': big, '--wide': wide })) shelf.style.setProperty(k, v);
     const list = apps.map(tile);
     if (top && rest) list.splice(top, 0, gap);
@@ -168,7 +178,7 @@ export function createApps() {
     // Tiles are kept, so what's on the shelf only moves when something really changed.
     if (list.length !== shelf.children.length || list.some((t, i) => shelf.children[i] !== t)) fill(shelf, list);
     if (shelf.parentNode !== el || el.childElementCount !== 2) fill(el, h('header', {}), shelf);
-    const say = short ? 'Only open apps are shown for now' : `${g.open ? `${g.open} of ${g.apps.length} open` : count(g)}${waiting ? ', finding the rest…' : ''}`;
+    const say = short ? 'Only open apps are shown for now' : [g.open && count(g), waiting && 'finding the rest…'].filter(Boolean).join(', ');
     el.firstChild.replaceChildren(h('h2', {}, g.name), h('p', {}, say));
     shelf.scrollTop = scrolled;
   }
@@ -200,7 +210,7 @@ export function createApps() {
     },
     glance() {
       const on = state.running || [];
-      return { weight: 0.3, line: on.length ? `${on.length} open` : state.running ? 'None open' : '',
+      return { weight: 0.3, line: on.length ? `${on.length} open` : state.running ? 'None open' : state.errors.running ? 'Can’t list them yet' : '',
         // Each one open is an icon on the arm: home.js knows how to string them along it.
         ...(on.length ? { apps: true, stars: on.slice(0, 28).map((a) => ({ key: `app:${a.path}`, label: a.name, app: a, v: 0.42, run: () => act('openApp', a.path) })) } : { stars: [{ key: 'apps', label: '', v: 0.3 }] }) };
     },

@@ -29,14 +29,16 @@ export function createSky(canvas) {
     ctx.fillStyle = `rgb(${c} / ${lit})`; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
   }
 
-  // A lane of light runs from one star to another inside the arm, further in the further it goes.
+  // A lane of light runs from one star to another inside the arm, further in the further it goes. Left alone it
+  // leaves the first as a thread and fades on its way to the second.
   function lane(place, p, q, warm, a, pulse) {
     const turn = ((q.phi - p.phi + Math.PI * 3) % TAU) - Math.PI, bow = Math.min(0.2, 0.05 + Math.abs(turn) * 0.09), N = 60;
     const at = (t) => place(p.phi + turn * t, Math.max(0.03, mix(p.rho, q.rho, t) - bow * Math.sin(Math.PI * t)));
-    // At rest it is a thread, and a line only while one of its ends is pointed at.
     ctx.beginPath();
     for (let i = 0; i <= N; i++) { const o = at(i / N); ctx.lineTo(o.x, o.y); }
-    ctx.lineWidth = mix(1, 1.8, warm) * g.u; ctx.strokeStyle = `rgb(255 255 255 / ${mix(0.75, 0.95, warm) * a})`;
+    const near = at(0), far = at(1), fade = ctx.createLinearGradient(near.x, near.y, far.x, far.y);
+    fade.addColorStop(0, `rgb(255 255 255 / ${mix(0.8, 0.95, warm) * a})`); fade.addColorStop(1, `rgb(255 255 255 / ${mix(0.22, 0.95, warm) * a})`);
+    ctx.lineWidth = mix(1, 1.8, warm) * g.u; ctx.strokeStyle = fade;
     ctx.stroke();
     // A spark runs from what you point at to what it's joined to.
     if (pulse == null) return;
@@ -71,7 +73,8 @@ export function createSky(canvas) {
         // Left alone, only what comes next shows what it's joined to.
         const rest = (l.a === home.next || l.b === home.next) && !a.loose && !b.loose ? calm * hush : 0;
         if (!warm && !rest) continue;
-        lane(place, l.b === f.hot ? b : a, l.b === f.hot ? a : b, warm, leave * mix(rest, 1, warm), l.a === f.hot || l.b === f.hot ? f.pulse : null);
+        const back = l.b === f.hot || (l.a !== f.hot && l.b === home.next);
+        lane(place, back ? b : a, back ? a : b, warm, leave * mix(rest, 1, warm), l.a === f.hot || l.b === f.hot ? f.pulse : null);
       }
     }
     // A ruby thread from now to what's next: inside a day, as long as the time there is left.

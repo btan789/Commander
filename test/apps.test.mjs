@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Module, { createRequire } from 'node:module';
-import { GROUPS, groupApps, groupOf, move, usualGroup } from '../src/renderer/systems/app-groups.js';
+import { GROUPS, groupApps, groupOf, move, usualGroup, sizes } from '../src/renderer/systems/app-groups.js';
 
 const load = Module._load;
 Module._load = (id, ...rest) => (id === 'electron' ? { app: {}, nativeImage: {} } : load(id, ...rest));
@@ -93,4 +93,9 @@ test('apps: takes only what it expects', async () => {
   assert.deepEqual(parseAbout(null), { id: '', category: '' });
   for (const p of [null, 'Safari', '/bin/sh', '/Applications/../tmp/X.app', 'x/Y.app']) await assert.rejects(openApp(p), /isn’t an app/);
   for (const pid of [undefined, '12', 0, 1, NaN, -5]) await assert.rejects(quitApp(pid), /isn’t open/);
+});
+
+test('an app that is not open is never as large as one that is, whichever group it is in', () => {
+  const each = [0, 1, 3, 4, 5, 6, 12, 13, 40].flatMap((closed) => [0, 1, 3, 4, 5, 6, 12, 13, 30].map((open) => sizes(closed, open)));
+  assert.ok(Math.max(...each.map((s) => s.closed[0])) < Math.min(...each.map((s) => s.open[0])));
 });

@@ -10,8 +10,8 @@ const SIDES = { messages: 1, day: 1, research: 1, apps: -1, mac: -1, ai: -1 };
 const REST = { messages: -154, day: 42, research: 214, ai: -196, mac: -62, apps: 36 }; // where each would like to be, in u from the middle
 
 // The thing that matters most is set as large as its room allows, without breaking a word: how large, in u, and over
-// how many lines. A person's name stays whole for as long as it can.
-const FIT = [[50, 3], [45, 3], [40, 3], [35, 3], [30, 4], [26, 4], [22, 4], [19, 4]], NAME = [...FIT.map(([size]) => [size, 1]).slice(1, 5), ...FIT.slice(5)];
+// how many lines. Two lines rather than three, and a person's name stays whole for as long as it can.
+const FIT = [[46, 2], [42, 2], [38, 2], [35, 2], [35, 3], [30, 4], [26, 4], [22, 4], [19, 4], [17, 5]], NAME = [[45, 1], [40, 1], [35, 1], [30, 1], ...FIT.slice(6)];
 const TALL = 160; // the most room it can take, in u
 
 const wander = (i) => Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1; // the same irregular place every time
@@ -84,7 +84,8 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
             r.el.style.maxWidth = `${width}px`;
             if (r.el.classList.contains('lead') && fit(r.el.firstChild, width, u, c.id === 'messages' ? NAME : FIT)) { r.line = half(r); r.y = y + r.line; } // its star sits level with its first line
             r.tall = r.el.offsetHeight;
-            y += r.tall; c.tall += r.tall;
+            const after = r.el.classList.contains('lead') && r !== c.rows.at(-1) ? 9 * u : 0; // what follows is something else
+            y += r.tall + after; c.tall += r.tall + after;
           }
         }
         // Keep to the window, and out of each other's way.

@@ -91,3 +91,9 @@ export function groupApps(installed, running, moved) {
     ...g, open: g.apps.filter((a) => a.pid).length, apps: g.apps.sort((a, b) => !!b.pid - !!a.pid || byName.compare(a.name, b.name)),
   }));
 }
+
+// How large icons are in the middle and how much room each has, in u. An open one is always the larger, in any group.
+export const sizes = (closed, open) => ({
+  closed: closed > 12 || open > 5 ? [42, 87] : closed > 5 ? [54, 86] : [58, 100],
+  open: closed > 12 || open > 12 ? [60, 87] : open > 5 ? [66, 100] : open > 3 ? [80, 104] : [96, 142],
+});

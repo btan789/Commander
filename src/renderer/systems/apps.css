@@ -1,15 +1,30 @@
 /* Apps. The open group's apps fill the middle: round and grey, large if they're open, with their own shape and colour
-   when pointed at. Round the ring the other groups are only a name and a number until they are pointed at. */
-.star .apps-few { position: absolute; left: calc(var(--u) * 22); bottom: calc(var(--u) * -4); display: flex; gap: calc(var(--u) * 6); opacity: 0; transition: opacity .16s; }
-.star.left .apps-few { left: auto; right: calc(var(--u) * 22); flex-direction: row-reverse; }
-.apps-few .icon { --s: calc(var(--u) * 24); border-radius: 50%; font-size: calc(var(--u) * 13); }
-.star:has(.apps-few):is(:hover, :focus-visible) small { opacity: 0; }
-.star:is(:hover, :focus-visible) .apps-few { opacity: 1; }
-.star:has(.apps-few) small { transition: color .2s, opacity .16s; }
+   when pointed at. Round the ring each other group is its name and what's open in it; how many is for a screen reader. */
+.star:has(.apps-few) small { position: absolute; clip-path: inset(50%); }
+.apps-few { display: flex; align-items: center; gap: calc(var(--u) * 5); font-size: calc(var(--u) * 14); color: #b4b4b4; white-space: nowrap; }
+.star.left .apps-few, .star.left .apps-shut { flex-direction: row-reverse; }
+.apps-few.some { position: relative; width: fit-content; height: calc(var(--u) * 30); }
+.star.left .some { margin-left: auto; }
+/* What isn't open waits until its group is pointed at. */
+.apps-shut { position: absolute; left: 0; display: flex; gap: inherit; opacity: 0; visibility: hidden; transition: opacity .16s; }
+.apps-few:not(.some) { position: absolute; top: calc(100% + var(--u) * 11); left: calc(var(--u) * 22); }
+.star.left .apps-few:not(.some) { left: auto; right: calc(var(--u) * 22); }
+.star.left .apps-shut { left: auto; right: 0; }
+.some .apps-shut { left: calc(100% + var(--u) * 5); }
+.star.left .some .apps-shut { left: auto; right: calc(100% + var(--u) * 5); }
+.star:is(:hover, :focus-visible) .apps-shut { opacity: 1; visibility: inherit; }
+.apps-few > span:not(.apps-shut), .apps-shut > span { position: relative; }
+.apps-few .icon { --s: calc(var(--u) * 26); border-radius: 50%; font-size: calc(var(--u) * 13); transition: scale .28s var(--swell), filter .2s, clip-path .2s; }
+.apps-few img.icon { clip-path: circle(39.8%); }
+.apps-few .apps-shut img.icon { filter: var(--grey) brightness(.72); }
+.apps-few span:hover > img.icon { scale: 1.2; clip-path: circle(72%); filter: none; }
+.apps-few span:hover > .disc { background: #fff; color: #000; }
+.apps-few em { position: absolute; top: calc(100% + var(--u) * 4); left: 0; font-style: normal; font-weight: 640; line-height: 1.3; color: #fff; opacity: 0; pointer-events: none; }
+.star.left .apps-few em { left: auto; right: 0; }
+.apps-few span:hover > em { opacity: 1; }
 
 :is(.apps-few, .shelf, .card) .icon { flex: none; width: var(--s); height: var(--s); }
 :is(.apps-few, .shelf, .card) img.icon { width: calc(var(--s) * 1.25); height: calc(var(--s) * 1.25); margin: calc(var(--s) * -.125); }
-.star .apps-few img.icon { clip-path: circle(39.8%); filter: none; }
 
 .centre .appset { gap: 0; height: calc(100% + var(--u) * 28); margin-inline: calc(var(--u) * -42); }
 .appset > header h2 { font-size: calc(var(--u) * 34); }
@@ -32,6 +47,7 @@
 .shelf li:not(.open) img.icon { filter: var(--grey) brightness(.72); }
 .shelf li:not(.open) .disc { background: #262626; color: #b4b4b4; }
 .shelf .called { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; width: 100%; padding: 0 calc(var(--u) * 2) .1em; transition: color .2s; }
+.shelf.full .called { font-stretch: 90%; } /* two words to a line where it's full */
 .shelf .open .app { color: #fff; font-weight: 640; }
 .shelf .large .app { font-size: calc(var(--u) * 16); }
 .shelf .opening .icon { animation: arriving .7s ease-in-out infinite alternate; }
