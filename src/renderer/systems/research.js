@@ -343,38 +343,38 @@ export function createResearch({ go }) {
   const row = (key, title, sub, run, extra, now) => h('li', { class: now ? 'now' : '' },
     h('button', { class: 'open', 'data-key': key, onclick: run }, h('b', {}, title), h('small', {}, sub)),
     h('span', { class: 'also' }, extra.map(([name, fn, k]) => h('button', { class: 'plain', 'data-key': `${k}:${key}`, 'aria-label': `${name} ${title}`, onclick: fn }, name))));
-  const shelf = h('div', { class: 'shelf' });
+  const topicview = h('div', { class: 'topicview' });
   let asking = null, naming = null, shelved = '';
   function draw(it) {
     const list = it.far ? it.far : [...(state.topics.includes(topic) ? [] : [topic]), ...[...state.topics].sort((a, b) => (b === topic) - (a === topic) || b.updated - a.updated)];
     const sig = JSON.stringify([it.key, asking?.id, naming?.id, list.map((x) => (it.far ? [x.url, x.title] : [x.id, x.title, x.tabs.length, x.notes.length > 0, ago(x.updated)]))]);
-    if (sig === shelved || (naming && shelf.querySelector('input:focus'))) return;
+    if (sig === shelved || (naming && topicview.querySelector('input:focus'))) return;
     shelved = sig;
     if (asking) {
       const has = [asking.tabs.length && count(asking.tabs.length, 'page'), asking.notes.trim() && 'notes'].filter(Boolean).join(' and ');
-      fill(shelf, h('div', { class: 'blank sure', role: 'alertdialog', 'aria-label': `Delete ${asking.title}` }, h('h2', {}, `Delete “${asking.title}”?`), h('p', {}, has ? `Its ${has} will be gone for good.` : 'Nothing has been saved in it.'),
-        h('div', { class: 'choices' }, h('button', { class: 'main', onclick: () => remove(asking) }, 'Delete'), h('button', { class: 'plain', 'data-key': 'keep', onclick: () => { asking = null; draw(it); shelf.querySelector('.open')?.focus(); } }, 'Keep it'))));
-      shelf.querySelector('[data-key=keep]').focus();
+      fill(topicview, h('div', { class: 'blank sure', role: 'alertdialog', 'aria-label': `Delete ${asking.title}` }, h('h2', {}, `Delete “${asking.title}”?`), h('p', {}, has ? `Its ${has} will be gone for good.` : 'Nothing has been saved in it.'),
+        h('div', { class: 'choices' }, h('button', { class: 'main', onclick: () => remove(asking) }, 'Delete'), h('button', { class: 'plain', 'data-key': 'keep', onclick: () => { asking = null; draw(it); topicview.querySelector('.open')?.focus(); } }, 'Keep it'))));
+      topicview.querySelector('[data-key=keep]').focus();
       return;
     }
-    const at = shelf.querySelector('ul')?.scrollTop || 0;
-    fill(shelf, h('h2', {}, it.far ? 'More pages' : 'Topics'),
+    const at = topicview.querySelector('ul')?.scrollTop || 0;
+    fill(topicview, h('h2', {}, it.far ? 'More pages' : 'Topics'),
       h('ul', { class: 'scroll' }, list.map((x) => {
         if (it.far) return row(keyOf(x), x.title || nameFor(x.url), host(x.url), () => { seen.set(x, ++clock); go('research', keyOf(x)); }, [['Close', () => close(x), 'shut']]);
         const now = x === topic;
         if (x === naming) return h('li', { class: 'now' }, h('input', { type: 'text', class: 'called', value: x.title, maxlength: '80', 'data-key': `name:${x.id}`, 'aria-label': 'Topic name', spellcheck: 'false',
           // Return must not also press the row that gets the keyboard next.
           onkeydown: (e) => { if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } else if (e.key === 'Escape') { e.stopPropagation(); e.target.value = x.title; e.target.blur(); } },
-          onblur: (e) => { if (naming !== x) return; naming = null; rename(x, e.target.value); draw(it); shelf.querySelector('.open')?.focus({ preventScroll: true }); } }));
+          onblur: (e) => { if (naming !== x) return; naming = null; rename(x, e.target.value); draw(it); topicview.querySelector('.open')?.focus({ preventScroll: true }); } }));
         const what = [count(x.tabs.length, 'page'), now ? 'open now' : since(x.updated)].join(', ');
         return row(x.id, x.title, what, () => go('research', now ? undefined : x.id), state.topics.includes(x) ? [
-          ['Rename', () => { naming = x; draw(it); const box = shelf.querySelector('input'); box?.focus(); box?.select(); }, 'rename'],
+          ['Rename', () => { naming = x; draw(it); const box = topicview.querySelector('input'); box?.focus(); box?.select(); }, 'rename'],
           ['Delete', () => { asking = x; draw(it); }, 'delete']] : [], now);
       })),
       !it.far && h('button', { class: 'main', 'data-key': 'fresh', onclick: () => { settle(); begin(); go('research', `new:${topic.id}`); } }, 'New topic'));
-    shelf.querySelector('ul').scrollTop = at;
+    topicview.querySelector('ul').scrollTop = at;
   }
-  shelf.addEventListener('keydown', (e) => { if (e.key === 'Escape' && asking) { e.stopPropagation(); shelf.querySelector('[data-key=keep]').click(); } });
+  topicview.addEventListener('keydown', (e) => { if (e.key === 'Escape' && asking) { e.stopPropagation(); topicview.querySelector('[data-key=keep]').click(); } });
   function remove(t) {
     asking = null;
     state.topics = state.topics.filter((x) => x !== t);
@@ -388,7 +388,7 @@ export function createResearch({ go }) {
   const under = h('div'); // a page covers the middle
   function centre(it) {
     if (it?.shape) return under;
-    if (it?.topics || it?.far) { draw(it); return shelf; }
+    if (it?.topics || it?.far) { draw(it); return topicview; }
     start.set();
     return start.el;
   }
