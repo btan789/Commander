@@ -14,4 +14,4 @@ export const linkName = (r) => (r.view === 'messages' ? `${r.key.startsWith('mai
 export const distinct = (list) => list.filter((r, i) => i === list.findIndex((x) => x.view === r.view && (r.view === 'messages' ? x.note === r.note : x.title === r.title)));
 export const links = (list, go, most = 2) => distinct(list).slice(0, most).map((r) => h('button', { 'data-key': `to ${r.key}`, onclick: () => go(r.view, r.key) }, linkName(r)));
 
-export const disc = (a) => (a.icon ? h('img', { class: 'icon', src: a.icon, alt: '', draggable: 'false' }) : h('span', { class: 'icon disc', 'aria-hidden': 'true' }, a.name[0]));
+export const disc = (a) => (a.icon ? h('img', { class: 'icon', src: a.icon, alt: '', draggable: 'false' }) : h('span', { class: 'icon disc', 'aria-hidden': 'true' }, a.mark || a.name[0]));

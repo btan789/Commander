@@ -1,4 +1,5 @@
-// The week: one long arm wound once round the middle, seven days along it, and the one at the top open to read.
+// The week: one long arm wound once round the middle, and the day at the top open to read. Turning right goes on to
+// tomorrow, turning left goes back to yesterday, as in AI usage.
 import { h, fill, time, until, dayName, sky } from '../util.js';
 import { state, act, changed, eventsOn, related } from '../state.js';
 import { distinct, linkName, links } from '../shared.js';
@@ -13,6 +14,7 @@ export const dateKey = (ts) => { const d = new Date(ts); return `${d.getFullYear
 const weekday = (ts, how = 'long') => new Date(ts).toLocaleDateString([], { weekday: how });
 const date = (ts) => new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short' });
 const NAMED = /^(Today|Tomorrow|Yesterday)$/;
+const SOON = 3 * 3600000; // what starts this soon after midnight still belongs to tonight
 // Today, Tomorrow, then the weekday, then a date once weekdays would repeat.
 export const dayTitle = (ts, now = Date.now()) => {
   const name = dayName(ts, now);
@@ -98,20 +100,22 @@ export function createDay({ go }) {
   let drawnHead = '', drawnList = '';
   let mark = null; // the event someone came here for
 
-  const week = () => Array.from({ length: 7 }, (_, i) => dayStart(Date.now(), i));
+  // Today, the six days after it, and yesterday, which comes round to stand on the other side of today.
+  const week = () => [0, 1, 2, 3, 4, 5, 6, -1].map((n) => dayStart(Date.now(), n));
+  const tonight = () => (state.calendar || []).filter((e) => !e.allDay && e.start >= dayStart(Date.now(), 1) && e.start - Date.now() < SOON);
   const weatherOn = (key) => (state.settings.place ? state.weather?.week?.find((d) => d.date === key) : undefined);
 
   function items() {
     return week().map((ts) => {
       const key = dateKey(ts), on = plan(state.calendar, ts), w = weatherOn(key), today = key === dateKey(Date.now());
       // What's over is over: today is what's left of it, as at home.
-      const left = on.filter((r) => !r.past), first = (leading(on, today) || left[0])?.e.title || 'No title';
-      const names = !state.calendar ? '' : left.length > 2 ? `${first} and ${left.length - 1} more` : left.length ? left.map((r) => r.e.title || 'No title').join(', ') : on.length ? 'The rest is free' : 'Free';
+      const left = on.filter((r) => !r.past || ts < dayStart(Date.now())), first = (leading(on, today) || left[0])?.e.title || 'No title';
+      const names = !state.calendar ? '' : today && !left.length && tonight()[0] ? tonight()[0].title || 'No title' : left.length > 2 ? `${first} and ${left.length - 1} more` : left.length ? left.map((r) => r.e.title || 'No title').join(', ') : on.length ? 'The rest is free' : 'Free';
       // Each day is a stretch of the arm, midnight to midnight. What's on it is a star at the hour it starts,
-      // and a trail as long as it lasts. What runs past midnight carries on into the next day.
-      const stars = on.map(({ e, whole, past }) => {
-        const carried = whole || e.start < ts, end = dayStart(ts, 1);
-        return { key: e.id, label: `${e.title}, ${time(e.start)}`, at: carried ? 0 : along(e.start, ts), till: whole || e.end >= end ? 1 : along(e.end, ts), thin: e.allDay || e.end - e.start >= 86400000, carried, quiet: carried, when: bare(e.start), v: past ? 0.3 : today ? 0.8 : 0.42 };
+      // and a trail as long as it lasts. What runs past midnight carries on into the next day, and what lasts all day has no hour.
+      const stars = on.filter((r) => !r.whole).map(({ e, past }) => {
+        const carried = e.start < ts, end = dayStart(ts, 1);
+        return { key: e.id, label: `${e.title}, ${time(e.start)}`, at: carried ? 0 : along(e.start, ts), till: e.end >= end ? 1 : along(e.end, ts), carried, quiet: carried, when: bare(e.start), v: past ? 0.3 : today ? 0.8 : 0.42 };
       });
       const hours = on.reduce((n, { e, whole }) => n + (whole ? 5 : (Math.min(e.end, dayStart(ts, 1)) - Math.max(e.start, ts)) / 3600000), 0);
       if (today) {
@@ -119,7 +123,7 @@ export function createDay({ go }) {
         const next = on.find((r) => r.live) || on.find((r) => !r.past && !r.whole);
         stars.push({ key: 'now', now: true, to: next?.e.id, at, v: 0.7, quiet: true });
       }
-      return { key, title: dayTitle(ts), aside: w ? `${w.high}°${wet(w) && `, ${wet(w)}`}` : '', note: names, bright: left.length > 0, glow: 0.3 + Math.min(1, hours / 5), stars, ts }; // the more of a day is taken, the brighter it is
+      return { key, title: dayTitle(ts), aside: w ? `${w.high}°${wet(w) && `, ${wet(w)}`}` : '', note: names, bright: left.length > 0 && ts >= dayStart(Date.now()), glow: 0.3 + Math.min(1, hours / 5), stars, ts }; // the more of a day is taken, the brighter it is
     });
   }
 
@@ -134,6 +138,7 @@ export function createDay({ go }) {
 
   function weatherRow(it) {
     if (!state.settings.place) return h('p', { class: 'related' }, 'The weather needs a city. ', state.settings.calendar && h('button', { 'data-key': 'city', onclick: () => go('mac', 'place') }, 'Choose one'));
+    if (it.ts < dayStart(Date.now())) return null;
     const w = weatherOn(it.key);
     if (w) { const [temps, rest] = forecast(w, it.key === dateKey(Date.now()) ? new Date().getHours() : 0); return h('p', {}, h('b', {}, temps), `, ${rest}`); }
     return h('p', {}, state.weather ? 'No forecast for this day' : state.errors.weather?.message || 'Checking the weather…');
@@ -153,10 +158,10 @@ export function createDay({ go }) {
     const { settings, calendar, errors } = state;
     if (!calendar) {
       if (!settings.calendar) return blank('No calendar yet', 'Connect it to see what’s on each day.', h('button', { class: 'main', 'data-key': 'set', onclick: () => go('mac', 'calendar') }, 'Connect calendar'));
-      if (errors.calendar) return blank('Can’t read your calendar', errors.calendar.message, errors.calendar.code === 'calendar' && h('button', { class: 'main', 'data-key': 'set', onclick: () => act('openPane', 'calendar') }, 'Open System Settings'));
+      if (errors.calendar) return blank('Can’t read your calendar', errors.calendar.message, errors.calendar.code === 'calendar' ? h('button', { class: 'main', 'data-key': 'set', onclick: () => act('openPane', 'calendar') }, 'Open System Settings') : h('button', { class: 'main', 'data-key': 'set', onclick: () => act('refresh', 'calendar') }, 'Try again'));
       return h('li', { class: 'none' }, h('p', {}, 'Opening your calendar…'));
     }
-    const day = plan(calendar, it.ts), now = Date.now(), today = it.key === dateKey(now);
+    const now = Date.now(), today = it.key === dateKey(now), day = [...plan(calendar, it.ts), ...(today ? plan(tonight(), dayStart(now, 1)).map((r) => ({ ...r, when: [r.when[0], 'tomorrow'] })) : [])];
     const lead = leading(day, today), done = today && !lead && day.some((r) => !r.whole);
     // Nothing left is a gift, and is set like the time is: light and wide.
     const free = (text) => {
@@ -165,16 +170,16 @@ export function createDay({ go }) {
     };
     if (!day.length) return free('A free day');
     const full = day.filter((r) => !r.past).length > 4; // a full day is a list of times: only what's next says what it's joined to
-    // Only the meeting to join now or next is the main button.
-    const first = today && day.find((r) => r.e.join && !r.past);
+    // The way in is only bright when it's time to go.
+    const due = (r) => today && !r.past && r.e.start - now < 600000;
     return [unfold(day).map((r) => {
       const { e, past, live } = r, more = detail(e), rel = past || (full && r !== lead) ? [] : distinct(related(e.id));
       const [who, rest] = [rel.filter((x) => x.view === 'messages' && more.includes(x.note)), rel.filter((x) => !(x.view === 'messages' && more.includes(x.note)))];
       return h('li', { class: `ev${past ? ' past' : ''}${full ? ' brief' : ''}${live ? ' live' : ''}${r === lead ? ` lead${e.title?.length > 30 ? ' long' : ''}` : ''}${r !== lead && mark?.id === e.id && mark.until > now ? ' found' : ''}`, 'data-id': e.id, 'data-heat': `star:${e.id}` },
-        h('span', { class: 'when' }, h('b', {}, r.when[0]), r.when[1] && h('small', {}, r.when[1]),
-          e.join && !past && h('button', { class: r === first ? 'main' : 'join', 'data-key': `join ${e.id}`, 'aria-label': `Join ${e.title}`, onclick: () => act('openUrl', e.join) }, 'Join')),
+        h('span', { class: 'when' }, h('b', {}, r.when[0]), r.when[1] && h('small', {}, r.when[1])),
         h('span', { class: 'about' }, r === lead && today && !r.whole && h('span', { class: 'wait' }, wait(r)), h('b', { title: e.title?.length > 60 && e.title }, e.title || 'No title'), more && h('small', {}, reach(more, who)),
-          rest.length > 0 && h('small', { class: 'related' }, links(rest, go))));
+          rest.length > 0 && h('small', { class: 'related' }, links(rest, go)),
+          e.join && !past && h('button', { class: due(r) ? 'main' : 'join', 'data-key': `join ${e.id}`, 'aria-label': `Join ${e.title}`, onclick: () => act('openUrl', e.join) }, 'Join')));
     }), done && free('The rest is free')];
   }
   // The one to read first: what's on now or next today, and what another day starts with.
@@ -186,7 +191,7 @@ export function createDay({ go }) {
     if (top !== drawnHead) { drawnHead = top; fill(head, h('h2', {}, dayHeading(it.ts)), weatherRow(it)); }
     const found = mark?.day === it.key ? mark : null;
     const today = it.key === dateKey(Date.now()), lead = today && leading(day, today);
-    const sig = JSON.stringify([it.key, dayTitle(it.ts), day, lead && wait(lead), day.map((r) => related(r.e.id)), state.calendar, settings.calendar, settings.place, errors.calendar, found]);
+    const sig = JSON.stringify([it.key, dayTitle(it.ts), day, lead ? wait(lead) : today && tonight().map((e) => until(e.start)), day.map((r) => related(r.e.id)), state.calendar, settings.calendar, settings.place, errors.calendar, found]);
     if (sig === drawnList) return el;
     drawnList = sig;
     const fresh = showing?.key !== it.key || !loaded; // or the calendar has only just arrived
@@ -218,11 +223,12 @@ export function createDay({ go }) {
     open(it) { if (!it) { showing = null; drawnList = ''; } },
     // What's over is over: at home a star is something still to come.
     glance() {
-      const now = Date.now(), left = eventsOn().filter((e) => !e.allDay && e.end > now), live = left.find((e) => e.start <= now), first = live || left[0];
+      const now = Date.now(), whole = eventsOn().find((e) => e.allDay), left = eventsOn().filter((e) => !e.allDay && e.end > now), live = left.find((e) => e.start <= now), first = live || left[0] || tonight()[0];
       if (!first) {
+        if (whole) return { weight: 0.15, line: `${whole.title || 'No title'}, all day`, stars: [{ key: whole.id, label: '', v: 0.45 }] };
         const later = (state.calendar || []).filter((e) => !e.allDay && e.start > now).sort((a, b) => a.start - b.start)[0];
-        const line = later ? `${dayName(later.start)} at ${time(later.start)}, ${later.title || 'No title'}` : state.calendar ? 'Nothing coming up' : state.settings.calendar ? '' : 'Connect your calendar';
-        return { weight: 0.15, line, next: later?.id, stars: [{ key: later?.id || 'day', label: '', v: later ? 0.45 : 0.3 }] };
+        if (later) return { weight: 0.45, line: dayName(later.start), next: later.id, stars: [{ key: later.id, label: `${later.title || 'No title'}, ${time(later.start)} to ${time(later.end)}`, text: `${time(later.start)} ${later.title || 'No title'}`, v: 0.45 }] };
+        return { weight: 0.15, line: state.calendar ? 'Nothing coming up' : !state.settings.calendar ? 'Not connected' : state.errors.calendar ? 'Can’t read your calendar' : '', stars: [{ key: 'day', label: '', v: 0.3 }] };
       }
       const place = (first.location || '').split(/\s*\n\s*/).find((l) => l && !/^https?:/i.test(l)), soon = first.start - now;
       const star = (e, i) => {
@@ -234,7 +240,7 @@ export function createDay({ go }) {
       const here = { key: 'now', now: true, to: first.id, label: `It’s ${time(now)}`, text: wait({ e: first, live }, now), v: 0.8, item: first.id }, rest = left.filter((e) => e !== first);
       return {
         weight: soon < 5400000 ? 1 : soon < 4 * 3600000 ? 0.7 : 0.5, next: first.id,
-        line: `${left.length} left today`,
+        line: left.length ? `${left.length} left today` : 'Tomorrow',
         stars: [!live && here, star(first), live && here, ...rest.map(star)].filter(Boolean),
       };
     },

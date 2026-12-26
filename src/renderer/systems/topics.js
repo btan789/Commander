@@ -24,13 +24,6 @@ export const nameFor = (url) => tidy(searched(url)?.text) || host(url) || url;
 
 export const latestTopic = (list) => [...list].sort((a, b) => b.updated - a.updated)[0] || null;
 
-// A single search that was never followed up: no notes, no other page, still on its results, never renamed.
-export function passing(t) {
-  if (!t || t.notes.trim() || t.tabs.length !== 1) return false;
-  const s = searched(t.tabs[0].url);
-  return !!s && tidy(s.text) === t.title;
-}
-
 /* ---------- notes ---------- */
 
 export const addNote = (notes, text) => `${notes.trimEnd()}${notes.trim() ? '\n\n' : ''}${text.trim()}\n`;

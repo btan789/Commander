@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calc, fuzzy, weatherLine, compact } from '../src/renderer/util.js';
+import { calc, fuzzy, weatherLine, compact, shorter } from '../src/renderer/util.js';
 import { connect } from '../src/renderer/links.js';
 import { toUrl, unreadFromTitle } from '../src/renderer/services.js';
 
@@ -54,4 +54,6 @@ test('plain words', () => {
   assert.match(weatherLine({ now: 14, code: 2, hours }, 13), /^14° and partly cloudy, rain likely around 3/);
   assert.equal(weatherLine({ now: 14, code: 0, hours }, 16), '14° and clear');
   assert.equal(compact(1184000), '1.2M');
+  assert.equal(shorter(shorter('Heat shield numbers, for this afternoon')), 'Heat shield numbers, for…');
+  assert.equal(shorter('Heat shield numbers, for…'), 'Heat shield numbers…');
 });

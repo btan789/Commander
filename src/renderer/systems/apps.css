@@ -30,7 +30,8 @@
 .appset > header h2 { font-size: calc(var(--u) * 34); }
 .appset .blank p { text-wrap: balance; }
 
-.shelf { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; justify-content: center; align-content: safe center; row-gap: calc(var(--u) * 8);
+.appset:not(:has(.card, .blank)) { justify-content: center; }
+.shelf { flex: 0 1 auto; min-height: 0; display: flex; flex-wrap: wrap; justify-content: center; align-content: safe center; row-gap: calc(var(--u) * 8);
   margin: 0; padding: calc(var(--u) * 8) 0 calc(var(--u) * 6); overflow: hidden auto;
   mask: linear-gradient(transparent, #000 calc(var(--u) * 12) calc(100% - var(--end)), transparent); }
 /* More below: the last row fades out until the end is reached. */
@@ -47,7 +48,6 @@
 .shelf li:not(.open) img.icon { filter: var(--grey) brightness(.72); }
 .shelf li:not(.open) .disc { background: #262626; color: #b4b4b4; }
 .shelf .called { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; width: 100%; padding: 0 calc(var(--u) * 2) .1em; transition: color .2s; }
-.shelf.full .called { font-stretch: 90%; } /* two words to a line where it's full */
 .shelf .open .app { color: #fff; font-weight: 640; }
 .shelf .large .app { font-size: calc(var(--u) * 16); }
 .shelf .opening .icon { animation: arriving .7s ease-in-out infinite alternate; }

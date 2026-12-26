@@ -36,6 +36,12 @@ test('the open day has more of the arm than any other', () => {
   for (let off = 0.05; off <= 1; off += 0.05) { const { x } = spot(g, off, 7, 0); assert.ok(x > last && x - last < 60 * g.u, 'and nothing jumps as it unrolls'); last = x; }
 });
 
+test('an hour is as long in the morning as in the afternoon, however many days there are', () => {
+  const g = geometry(1440, 900), long = (a, b, n) => { let sum = 0, p = spot(g, a, n, 0); for (let i = 1; i <= 40; i++) { const o = spot(g, a + ((b - a) * i) / 40, n, 0); sum += Math.hypot(o.x - p.x, o.y - p.y); p = o; } return sum; };
+  for (const n of [3, 4, 7, 8, 9]) for (const from of [-0.5, -0.3, -0.05, 0.2]) near(long(from, from + 0.1, n) / long(0.3, 0.4, n), 1, 0.02);
+  near(long(-0.4, -0.1, 8) / long(-0.4, -0.2, 8), 1.5, 0.01);
+});
+
 test('the arms stay clear of the time and the search box', () => {
   for (const [w, h] of SCREENS) {
     const g = geometry(w, h);
@@ -92,7 +98,7 @@ test('stars around an open area stay in the window, apart, and off the controls 
         const name = `${q ? 'page' : 'loop'} ${w}x${h}: ${i} of ${n} with ${at} open`;
         assert.ok(Math.min(a.x, a.y, g.W - a.x, g.H - a.y) > 16 * u, `${name} leaves the window`);
         assert.ok(Math.abs(a.x - pod.cx) > pod.w / 2 || pod.cy - pod.h / 2 - a.y > 16 * u, `${name} is on the controls`);
-        if (!q) assert.ok(Math.abs(a.x - g.cx) > 96 * u || a.y < g.loop.cy, `${name} is on the way home`);
+        if (!q) assert.ok(Math.abs(a.x - g.cx) > 134 * u || a.y < g.loop.cy, `${name} is on the way home`); // its words reach 110 out, and a star is not one of them
         all.slice(i + 1).forEach((b) => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 60 * u, `${name} touches another`));
       });
     }

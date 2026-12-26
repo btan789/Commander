@@ -94,8 +94,8 @@ void main() {
       if (zoom > 1.) { float z = pow(zoom, .75 + .5 * depth); d = (d - door * fly) * z; k = 1. + (z - 1.) * .4 * (1. - e); }
     }
     if (e > 0.) {
-      float off = mod(b.x * count - pos + count * .5, count) - count * .5;
-      float s = clamp((off / count + .5) * ${ACROSS}., 0., ${ACROSS}. - .001);
+      float half_way = floor(count * .5) + .5, off = mod(b.x * count - pos + half_way, count) - half_way; // with an even number, one more is on the left
+      float s = clamp((off + half_way) / count * ${ACROSS}., 0., ${ACROSS}. - .001);
       vec4 l = mix(path[int(s)], path[int(s) + 1], fract(s));
       q = b.y < 40. ? l.xy + normalize(l.zw + 1e-5) * b.y * u : normalize(l.xy + 1e-5) * b.y * u;
       light *= mix(1., smoothstep(0., 6., length(l.zw)), e); // at the very bottom the loop can stand still, and would draw a line
@@ -247,8 +247,7 @@ export function createGalaxy(canvas) {
     set('hush', f.loop ? 0.75 : 1); // under what's measured, the loop is only a path
     gl.uniform4fv(at('area'), f.areas);
     if (f.p) {
-      const p = Array.from({ length: ACROSS + 1 }, (_, i) => spot(g, (i / ACROSS - 0.5) * count, f.n > 9 ? 9 : f.n, 0));
-      p[0].x = p[ACROSS].x; p[0].y = p[ACROSS].y;
+      const p = Array.from({ length: ACROSS + 1 }, (_, i) => spot(g, (i / ACROSS) * count - Math.floor(count / 2) - 0.5, f.n > 9 ? 9 : f.n, 0));
       if (f.q) {
         const lit = p.map((o, i) => {
           const w = swept(g, (i / ACROSS) * 2 - 1);

@@ -109,16 +109,16 @@ test('on the loop, the same amount is the same length wherever it has turned to,
   }
 });
 
-test('ai: seven days, today first, each as long as it was heavy', () => {
+test('ai: seven days, today first and yesterday to the left of it, each as long as it was heavy', () => {
   globalThis.document = { createElement: () => ({ style: { setProperty() {} }, addEventListener() {}, setAttribute() {}, append() {} }) };
   const ai = createAi({ animate() {}, refresh() {} }), days = [0, 5, 10, 0, 20, 40, 10].map((tokens, i) => ({ ts: ago(6 - i), tokens }));
   state.ai = { found: true, days, detail: [], windows: [] };
   const list = ai.items();
   assert.equal(list.length, 7);
-  assert.equal(list[0].title, 'Today');
-  assert.deepEqual(list.map((d) => d.note), ['10', '40', '20', 'Not used', '10', '5', 'Not used']);
-  assert.deepEqual(list.map((d) => d.spans[0][0]), [0.25, 1, 0.5, 0, 0.25, 0.125, 0]);
-  assert.deepEqual(list.map((d) => d.stars[0].v > 0), [true, true, true, false, true, true, false]);
+  assert.deepEqual([list[0].title, list.at(-1).title], ['Today', 'Yesterday']);
+  assert.deepEqual(list.map((d) => d.note), ['10', 'Not used', '5', '10', 'Not used', '20', '40']);
+  assert.deepEqual(list.map((d) => d.spans[0][0]), [0.25, 0, 0.125, 0.25, 0, 0.5, 1]);
+  assert.deepEqual(list.map((d) => d.stars[0].v > 0), [true, false, true, true, false, true, true]);
   assert.equal(ai.glance().line, '10 tokens today');
   state.ai = { ...state.ai, windows: [{ label: 'Codex, 7 days', percent: 92, resets: null }] };
   assert.equal(ai.glance().stars[0].text, 'Codex 7-day limit 92% used');

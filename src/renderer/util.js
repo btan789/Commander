@@ -21,6 +21,8 @@ export function fill(el, ...kids) {
   if (key) el.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
 }
 
+// One whole word less, and a sign that there was more.
+export const shorter = (s) => s.replace(/[\s,.:;]+\S*$/, '…');
 export const time = (ts) => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 export const dayName = (ts, now = Date.now()) => {
   const d = Math.round((new Date(ts).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86400000);
@@ -29,6 +31,8 @@ export const dayName = (ts, now = Date.now()) => {
   if (d === -1) return 'Yesterday';
   return new Date(ts).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
 };
+// The same, short enough to stand beside something with its time.
+export const shortDay = (ts, now = Date.now()) => { const name = dayName(ts, now); return /^(To|Yes)/.test(name) ? name : new Date(ts).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }); };
 export const ago = (ts, now = Date.now()) => {
   const m = Math.max(0, Math.round((now - ts) / 60000));
   if (m < 1) return 'now';

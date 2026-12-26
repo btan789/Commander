@@ -1,6 +1,6 @@
 // Sound, Wi-Fi, screen and power in one place: below the middle, whatever else is open.
-// It is a small horizon of its own: one arc of light, lit as far as the volume goes. Pointed at, the same arc
-// rises and everything else comes up under it, low enough to leave the time and the search above it clear.
+// It is a small horizon of its own: one arc of light, lit as far as the volume goes, which can be dragged as it is.
+// Pressed, the same horizon widens and everything else comes up under it, too low to cover the way home.
 import { h } from './util.js';
 import { state, call, act, changed, toast } from './state.js';
 
@@ -64,7 +64,7 @@ export function latest(send, done) {
 
 // Drawn in a box 1 by 1 that is stretched to size: from one foot to the other, highest in the middle.
 const rise = (x) => (1 - 2 * x) ** 2;
-export const FLAT = 0.15; // how high the open arc is for its width
+const FLAT = 0.03; // how high the arc is for its width, open or not
 const lengths = [0];
 for (let i = 1; i <= 200; i++) lengths.push(lengths[i - 1] + Math.hypot(1 / 200, (rise(i / 200) - rise((i - 1) / 200)) * FLAT));
 // How much of the arc's length lies before x, and the other way round, so what is lit is truly that share of it.
@@ -77,12 +77,11 @@ const DUST = (() => {
   return Array.from({ length: 520 }, () => { const x = rand(); return [x, rise(x) - rand() ** 3 * 0.18]; }).sort((a, b) => a[0] - b[0]);
 })();
 
-const OPEN = 170, CLOSE = 340; // ms of pointing before it opens, and of being away before it closes
 const FRESH = 5000; // how often it looks while it's open
 
 export function createControls() {
-  let open = false, inside = false, dragging = false, question = null;
-  let timer, looking, before = null, quiet = false;
+  let open = false, dragging = false, question = null;
+  let looking, before = null;
 
   /* ---------- what to show: the Mac's own reading, with whatever was just asked for on top ---------- */
 
@@ -151,7 +150,6 @@ export function createControls() {
     render();
     q.from?.focus({ preventScroll: true });
     if (ok) q.run();
-    if (!inside) leave();
   }
   const title = h('h3', { id: 'pod-ask' }), text = h('p', { id: 'pod-why' });
   const yes = h('button', { class: 'main', onclick: () => answer(true) }), no = h('button', { class: 'pill', onclick: () => answer(false) });
@@ -161,14 +159,15 @@ export function createControls() {
 
   const button = (cls, label, onclick, ...kids) => h('button', { class: cls, 'aria-label': label, title: label, onclick }, kids);
 
-  const song = h('b'), by = h('small');
+  const song = h('b'), by = h('small', { class: 'pod-by' });
   const back = button('ball', 'Previous song', () => tune('back'), icon('back')), next = button('ball', 'Next song', () => tune('next'), icon('next'));
   const play = button('ball pod-play', 'Play', () => tune('toggle'));
   const meet = h('button', { class: 'pill', onclick: () => { const m = now().music; if (m) tune('look'); else act('openApp', '/System/Applications/Music.app'); } });
-  const music = h('div', { class: 'music' }, h('div', { class: 'song' }, song, by), h('div', { class: 'two' }, meet, back, play, next));
+  const music = h('div', { class: 'music' }, h('p', { class: 'song' }, song, ' ', by), h('div', { class: 'two' }, meet, back, play, next));
 
-  const mute = button('pod-mute', 'Mute', () => { const v = now().volume; volume({ ...v, muted: !v.muted }); });
-  const heard = h('span', { class: 'pod-heard', 'aria-hidden': 'true' });
+  const silence = () => { const v = now().volume; if (v) volume({ ...v, muted: !v.muted }); };
+  const mute = button('pod-mute', 'Mute', silence);
+  const heard = h('span', { 'aria-hidden': 'true' });
   const slider = h('input', { type: 'range', min: '0', max: '100', 'aria-label': 'Volume',
     oninput: () => volume({ level: Number(slider.value), muted: false }),
     onkeydown: (e) => {
@@ -179,13 +178,23 @@ export function createControls() {
     } });
   const curve = (cls, d = '') => { const p = document.createElementNS(SVG, 'path'); p.setAttribute('class', cls); if (d) p.setAttribute('d', d); return p; };
   const drawing = (box, ...paths) => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', box); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true'); svg.append(...paths); return svg; };
-  const ground = drawing('0 0 100 100', curve('pod-ground', 'M0 72C3 36 22 0 50 0C78 0 97 36 100 72C100 92 97 100 90 100L10 100C3 100 0 92 0 72Z'));
+  const ground = drawing('0 0 100 100', curve('pod-ground', 'M0 34Q50 -24 100 34V100H0Z'));
   const WHOLE = 'M0 1Q.5 -1 1 1', lit = curve('pod-lit'), dust = curve('pod-dust'), grab = curve('pod-grab', WHOLE);
   const tip = h('i', { 'aria-hidden': 'true' });
   const rim = h('div', { class: 'pod-rim' }, drawing('0 0 1 1', curve('pod-track', WHOLE), dust, lit, grab), tip);
   const aim = (e) => { const b = rim.getBoundingClientRect(); volume({ level: Math.round(100 * lengthTo((e.clientX - b.x) / b.width)), muted: false }); };
-  grab.addEventListener('pointerdown', (e) => { if (e.button || !open || !now().volume) return; dragging = true; grab.setPointerCapture(e.pointerId); aim(e); });
+  grab.addEventListener('pointerdown', (e) => { if (e.button || !now().volume) return; dragging = true; grab.setPointerCapture(e.pointerId); aim(e); });
   grab.addEventListener('pointermove', (e) => { if (dragging) aim(e); });
+  // Fingers moving up make it louder. A hard flick can't: each event counts for little.
+  let owed = 0;
+  function nudge(d) {
+    const v = now().volume;
+    if (!v) return;
+    owed += Math.max(-24, Math.min(24, d)) / 8;
+    const by = Math.trunc(owed);
+    owed -= by;
+    if (by) volume({ level: Math.max(0, Math.min(100, v.level + by)), muted: false });
+  }
 
   function round(label, onclick, ...drawn) {
     const note = h('small'), b = h('button', { class: 'round', title: label, onclick }, h('span', { class: 'ball' }, icon(...drawn)), h('span', {}, label), note);
@@ -196,35 +205,38 @@ export function createControls() {
   }
   const air = round('Wi-Fi', () => wifi(!now().wifi), 'wifi');
   const tooth = round('Bluetooth', switchBluetooth, 'bluetooth');
-  const shade = round('Dark mode', () => dark(!now().dark), 'shade', 'half');
+  const shade = round('Dark mode', () => does.dark(), 'shade', 'half');
   const hush = round('Do Not Disturb', focus, 'moon');
   const dimmer = round('Dimmer', () => quietly('brightness', -1), 'dim'), brighter = round('Brighter', () => quietly('brightness', 1), 'sun');
-  // What the Mac is joined to on one side of the music, and its screen on the other. Each hangs from the arc.
-  const joined = h('div', { class: 'pod-side' }, hush.b, tooth.b, air.b), screen = h('div', { class: 'pod-side pod-screen', role: 'group', 'aria-label': 'Screen' }, shade.b, dimmer.b, brighter.b);
+  // What the Mac is joined to on one side of the music, and its screen on the other.
+  const joined = h('div', { class: 'pod-side' }, hush.b, tooth.b, air.b), screen = h('div', { class: 'pod-side', role: 'group', 'aria-label': 'Screen' }, shade.b, dimmer.b, brighter.b);
 
   const off = (what, name) => () => ask({ title: `${what} this Mac?`, text: 'Your apps will be asked to close first, so you can save what’s open.', yes: what, run: () => { show(false); quietly(name); } });
   const word = (name, onclick) => h('button', { class: 'pod-word', onclick }, name);
-  const rest = h('div', { class: 'pod-power' }, word('Sleep', () => { show(false); quietly('sleep'); }), word('Lock', () => { show(false); quietly('lock'); }));
-  const end = h('div', { class: 'pod-power pod-end' }, word('Restart', off('Restart', 'restart')), word('Shut down', off('Shut down', 'shutDown')));
-  const sorry = h('p', { class: 'sorry' });
+  // What a search for one of these does. Leaving always asks first.
+  const does = { sleep: () => { show(false); quietly('sleep'); }, lock: () => { show(false); quietly('lock'); }, restart: off('Restart', 'restart'), shutDown: off('Shut down', 'shutDown'),
+    wifi: () => wifi(!now().wifi), bluetooth: switchBluetooth, mute: silence, focus, dark: () => dark(!now().dark), dimmer: () => quietly('brightness', -1), brighter: () => quietly('brightness', 1), open: () => show(true) };
+  const rest = h('div', { class: 'pod-power' }, word('Sleep', does.sleep), word('Lock', does.lock));
+  const end = h('div', { class: 'pod-power pod-end' }, word('Restart', does.restart), word('Shut down', does.shutDown));
+  const again = h('button', { class: 'pill', onclick: async () => { again.disabled = true; await quietly('refresh', 'system'); again.disabled = false; } }, 'Try again');
+  const why = h('p'), sorry = h('div', { class: 'sorry' }, why, again);
+  const sound = h('div', { class: 'pod-foot' }, mute, heard), cell = h('span', { class: 'bit' }), left = h('small'), power = h('div', { class: 'pod-foot pod-cell' }, cell, left);
 
-  const all = h('div', { class: 'all' }, slider, mute, heard, music, joined, screen, rest, end, sorry);
+  const all = h('div', { class: 'all' }, slider, h('div', { class: 'pod-half' }, sound, rest, joined), music, sorry, h('div', { class: 'pod-half' }, screen, end, power));
   const panel = h('div', { class: 'panel', id: 'pod-panel', inert: true }, all, asking);
 
-  const level = h('span'), left = h('span'), more = h('span', { class: 'more' });
-  const loud = h('span', { class: 'bit' }), wave = h('span', { class: 'bit' }), cell = h('span', { class: 'bit' }), name = h('span', { class: 'bit' }, 'Controls');
+  const level = h('span');
+  const loud = h('span', { class: 'bit' }), wave = h('span', { class: 'bit' }), charge = h('span', { class: 'bit' }), name = h('span', { class: 'bit' }, 'Controls');
   const glance = h('button', { class: 'glance', 'data-key': 'pod', 'aria-controls': 'pod-panel', 'aria-expanded': 'false',
-    onclick: (e) => { if (e.pointerType !== 'mouse') show(!open); else if (!open) show(true); } }, name, loud, wave, cell);
+    onmousedown: (e) => e.preventDefault(), // what had the keyboard keeps it
+    onclick: (e) => { show(true); if (!e.detail) (slider.disabled ? again : slider).focus({ preventScroll: true }); } }, name, loud, wave, charge);
   const el = h('div', { class: 'pod' }, ground, rim, glance, panel);
 
   /* ---------- opening and closing ---------- */
 
-  const later = (fn, ms) => { clearTimeout(timer); timer = setTimeout(fn, ms); };
-  const held = () => inside || dragging || question || el.querySelector(':focus-visible');
-  const leave = () => { if (open) later(() => { if (!held()) show(false); }, CLOSE); };
   function look() { if (!document.hidden) call('refresh', 'system').catch(() => {}); }
   function show(on) {
-    clearTimeout(timer);
+    if (!on && !open) return;
     if (on !== open) {
       open = on;
       clearInterval(looking);
@@ -235,35 +247,18 @@ export function createControls() {
       } else {
         question = null;
         // Give the keyboard back to whatever had it.
-        if (panel.contains(document.activeElement)) {
-          quiet = true;
-          if (document.activeElement.matches(':focus-visible') || !before?.isConnected) glance.focus({ preventScroll: true }); else before.focus({ preventScroll: true });
-          quiet = false;
-        }
+        if (panel.contains(document.activeElement)) (before?.isConnected ? before : glance).focus({ preventScroll: true });
       }
     }
     render();
   }
-  el.addEventListener('pointerenter', (e) => {
-    if (e.pointerType === 'touch') return;
-    inside = true;
-    if (open) clearTimeout(timer); else if (!e.buttons) later(() => show(true), OPEN); // not while the sky is being dragged past
-  });
-  el.addEventListener('pointerleave', (e) => {
-    if (e.pointerType === 'touch') return;
-    inside = false;
-    if (open) leave(); else clearTimeout(timer);
-  });
-  el.addEventListener('focusin', (e) => { if (!quiet && !open && e.target.matches(':focus-visible')) show(true); });
-  // Coming back to the window gives focus back too, which isn't a reason to open.
-  addEventListener('focus', () => { quiet = true; setTimeout(() => { quiet = false; }); });
-  el.addEventListener('focusout', (e) => { if (!el.contains(e.relatedTarget)) leave(); });
-  // The arrow keys belong to what's in here while it's open, not to the orbit.
+  el.addEventListener('focusout', (e) => { if (open && !question && e.relatedTarget && !el.contains(e.relatedTarget)) show(false); });
+  // The arrow keys belong to what's in here while it has the keyboard, not to the orbit.
   el.addEventListener('keydown', (e) => { if (open && /^Arrow/.test(e.key)) e.stopPropagation(); });
-  const drop = () => { if (dragging) { dragging = false; leave(); } };
+  const drop = () => { dragging = false; };
   addEventListener('pointerup', drop);
   addEventListener('pointercancel', drop);
-  addEventListener('pointerdown', (e) => { if (open && !el.contains(e.target)) { inside = false; show(false); } }, true);
+  addEventListener('pointerdown', (e) => { if (open && !el.contains(e.target)) show(false); }, true);
   addEventListener('keydown', (e) => {
     if (!open || e.key !== 'Escape') return;
     e.preventDefault();
@@ -281,20 +276,23 @@ export function createControls() {
     const s = now(), v = s.volume, b = s.battery, m = s.music;
     const nothing = !state.system;
 
-    loud.hidden = !v; wave.hidden = s.wifi == null; cell.hidden = !b; name.hidden = [v, b, s.wifi != null].filter(Boolean).length > 1;
+    loud.hidden = !v; wave.hidden = s.wifi == null; charge.hidden = power.hidden = !b; name.hidden = [v, b, s.wifi != null].filter(Boolean).length > 1;
     const drawnLoud = !v ? '' : v.muted || !v.level ? 'silent' : v.level < 50 ? 'wave1' : 'both';
     redraw(loud, drawnLoud, () => [icon('speaker', ...(drawnLoud === 'both' ? ['wave1', 'wave2'] : drawnLoud ? [drawnLoud] : [])), level]);
     say(level, !v ? '' : v.muted ? 'Muted' : `${v.level}%`);
     redraw(wave, String(s.wifi && (s.network?.up ? 'up' : 'on')), () => icon('wifi', ...(s.wifi ? [] : ['gap', 'slash'])));
     wave.classList.toggle('faint', !!s.wifi && !s.network?.up);
-    redraw(cell, String(!!b?.charging), () => [icon('shell', b?.charging ? 'bolt' : 'charge'), left, more]);
-    if (b && !b.charging) cell.querySelector('.i-charge').style.transform = `scaleX(${Math.max(0.06, b.percent / 100)})`;
-    say(left, b ? `${b.percent}%` : ''); say(more, batteryLine(b));
+    if (b) for (const at of [charge, cell]) {
+      redraw(at, String(b.charging), () => [icon('shell', b.charging ? 'bolt' : 'charge'), h('span')]);
+      if (!b.charging) at.querySelector('.i-charge').style.transform = `scaleX(${Math.max(0.06, b.percent / 100)})`;
+      say(at.lastChild, `${b.percent}%`);
+    }
+    say(left, batteryLine(b));
     glance.setAttribute('aria-label', ['Controls', v && (v.muted ? 'Sound is off' : `Volume ${v.level}%`), s.wifi != null && `Wi-Fi ${wifiLine(s).toLowerCase() === 'off' ? 'off' : 'on'}`, b && `Battery ${b.percent}%`].filter(Boolean).join('. '));
 
     say(song, !m ? 'Nothing playing' : m.ready ? m.title || m.app : `${m.app} is open`);
-    say(by, !m ? 'Music and Spotify show here' : !m.ready ? 'macOS will ask you once' : m.title ? m.artist || m.app : 'Nothing playing');
-    song.title = m?.title || '';
+    say(by, m?.ready ? (m.title ? m.artist || m.app : 'Nothing playing') : '');
+    song.parentNode.title = m?.ready ? [m.title, m.artist].filter(Boolean).join(', ') : m ? 'macOS will ask you once' : '';
     meet.hidden = !!m?.ready; say(meet, m ? 'Show what’s playing' : 'Open Music');
     for (const x of [back, play, next]) x.hidden = !m?.ready;
     redraw(play, String(!!m?.playing), () => icon(m?.playing ? 'pause' : 'play'));
@@ -318,17 +316,18 @@ export function createControls() {
     if (s.bluetooth?.connected.length) tooth.b.title = s.bluetooth.connected.map((d) => d.name).join(', ');
     shade.set(!!s.dark); hush.set(s.focus);
 
-    sorry.hidden = !nothing; say(sorry, nothing ? state.errors.system?.message || 'Checking your Mac…' : '');
-    for (const x of [slider, mute, heard, music, joined, screen, rest, end]) x.hidden = nothing;
+    // What can't be read can't be shown, but the Mac can still be put to sleep.
+    sorry.hidden = !nothing; again.hidden = !state.errors.system; say(why, nothing ? state.errors.system?.message || 'Checking your Mac…' : '');
+    for (const x of [slider, sound, music, joined, screen]) x.hidden = nothing;
     shape();
   }
 
-  // Anything written that the horizon would cut through goes out while it stands there.
+  // What's written where the horizon rises goes out while it stands there: the lines under a name, but not the name.
   function clear() {
-    const u = panel.offsetWidth / 760, foot = el.getBoundingClientRect().bottom;
-    for (const at of document.querySelectorAll('.system > *, #inner :is(.star, .where, .clockhome, .bar)')) {
-      const b = open && at.getBoundingClientRect(), x = open && Math.max(0, b.left - innerWidth / 2, innerWidth / 2 - b.right) / (380 * u);
-      at.classList.toggle('pod-under', open && x < 1 && b.bottom > foot - (12 + 226 * (1 - x ** 4)) * u);
+    const { left: from, right: to, bottom: foot } = el.getBoundingClientRect(), high = panel.offsetHeight * 1.1;
+    for (const at of document.querySelectorAll('.system > *, #inner :is(.star small, .apps-few)')) {
+      const b = open && at.getBoundingClientRect();
+      at.classList.toggle('pod-under', open && b.bottom > foot - high && b.right > from && b.left < to);
     }
   }
   function shape() {
@@ -341,5 +340,5 @@ export function createControls() {
     el.style.width = open ? '' : `${glance.offsetWidth}px`;
   }
 
-  return { el, render };
+  return { el, render, show, nudge, run: (what) => does[what]() };
 }

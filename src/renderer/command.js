@@ -1,9 +1,13 @@
 // One box that does everything: apps, people, files, sums, settings, the web.
-import { h, fuzzy, calc, dayName, time } from './util.js';
+import { h, fuzzy, calc, shortDay, time } from './util.js';
 import { state, act, call, inbox, toast } from './state.js';
 import { toUrl } from './services.js';
 
-export function createCommand({ go, onQuery = () => {}, onDone = () => {} }) {
+// also: other words someone might use for it.
+const called = (q, { title, also = '' }) => Math.max(fuzzy(q, title), ...also.split(' ').map((w) => w && fuzzy(q, w) - 2));
+
+// run: does one of the things the controls below the middle do.
+export function createCommand({ go, run, onQuery = () => {}, onDone = () => {} }) {
   let results = [];
   let at = 0;
   let files = [];
@@ -24,9 +28,19 @@ export function createCommand({ go, onQuery = () => {}, onDone = () => {} }) {
     { title: 'AI usage', run: () => go('ai') },
     { title: 'Settings', run: () => go('mac') },
     { title: 'All apps', run: () => go('apps') },
+    { title: 'Sound, Wi-Fi and screen', also: 'volume wifi music controls battery brightness', run: () => run('open') },
+    { title: state.system?.volume?.muted ? 'Unmute' : 'Mute', also: 'volume sound silence', run: () => run('mute') },
+    { title: `Turn Wi-Fi ${state.system?.wifi ? 'off' : 'on'}`, also: 'wifi wi-fi network internet', run: () => run('wifi') },
+    { title: `Turn Bluetooth ${state.system?.bluetooth?.on ? 'off' : 'on'}`, run: () => run('bluetooth') },
+    { title: 'Do Not Disturb', also: 'focus notifications', run: () => run('focus') },
+    { title: state.system?.dark ? 'Use light mode' : 'Use dark mode', also: 'dark light appearance', run: () => run('dark') },
+    { title: 'Brighter', also: 'brightness screen', run: () => run('brighter') },
+    { title: 'Dimmer', also: 'brightness screen', run: () => run('dimmer') },
     { title: 'Turn screen off', run: () => act('screenOff') },
-    { title: 'Sleep', run: () => act('sleep') },
-    { title: state.system?.dark ? 'Use light mode' : 'Use dark mode', run: () => act('setDark', !state.system?.dark).then(() => call('refresh', 'system')) },
+    { title: 'Sleep', run: () => run('sleep') },
+    { title: 'Lock', run: () => run('lock') },
+    { title: 'Restart', also: 'reboot', run: () => run('restart') },
+    { title: 'Shut down', also: 'shutdown power', run: () => run('shutDown') },
     { title: 'Quit Commander', run: () => act('quit') },
     ...(state.running || []).map((a) => ({ title: `Quit ${a.name}`, run: () => act('quitApp', a.pid) })),
   ].map((a) => ({ ...a, kind: 'Action' }));
@@ -37,9 +51,9 @@ export function createCommand({ go, onQuery = () => {}, onDone = () => {} }) {
     const open = new Set((state.running || []).map((a) => a.path));
     const apps = new Map([...(state.running || []), ...(state.installed || [])].map((a) => [a.path, a]));
     for (const a of apps.values()) add(fuzzy(q, a.name) && fuzzy(q, a.name) + (open.has(a.path) ? 8 : 4), { title: a.name, kind: open.has(a.path) ? 'Open app' : 'App', icon: a.icon, run: () => act('openApp', a.path) });
-    for (const a of actions()) add(fuzzy(q, a.title), a);
+    for (const a of actions()) add(called(q, a), a);
     for (const m of inbox()) add(Math.max(fuzzy(q, m.from), fuzzy(q, m.subject || m.text) - 8), { key: m.id, title: m.from, note: m.subject || m.text, kind: m.kind === 'mail' ? 'Email' : 'Message', run: () => go('messages', m.id) });
-    for (const e of state.calendar || []) add(fuzzy(q, e.title) - 2, { key: e.id, title: e.title, note: `${dayName(e.start)}, ${time(e.start)}`, kind: 'Event', run: () => go('day', e.id) });
+    for (const e of state.calendar || []) add(fuzzy(q, e.title) - 2, { key: e.id, title: e.title, note: e.allDay ? shortDay(e.start) : `${shortDay(e.start)}, ${time(e.start)}`, kind: 'Event', run: () => go('day', e.id) });
     for (const t of state.topics) add(fuzzy(q, t.title) - 1, { key: t.id, title: t.title, kind: 'Research', run: () => go('research', t.id) });
     for (const f of files) add(45, { title: f.name, note: f.folder, kind: 'File', run: () => act('openFile', f.path) });
     out.sort((a, b) => b.score - a.score);
@@ -99,10 +113,12 @@ export function createCommand({ go, onQuery = () => {}, onDone = () => {} }) {
 
   function keys(e) {
     if (e.isComposing) return;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    // Tab goes through what was found too: what's behind it can't be seen.
+    const by = { ArrowDown: 1, ArrowUp: -1, Tab: e.shiftKey ? -1 : 1 }[e.key];
+    if (by) {
       if (!results.length) return;
       e.preventDefault();
-      at = (at + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length;
+      at = (at + by + results.length) % results.length;
       mark();
     } else if (e.key === 'Enter') { e.preventDefault(); choose(at); }
     else if (e.key === 'Escape' && input.value) { e.stopPropagation(); clear(); }

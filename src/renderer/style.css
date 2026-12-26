@@ -41,18 +41,20 @@ input::placeholder, textarea::placeholder { color: #8c8c8c; opacity: 1; }
 .air { font-size: calc(var(--u) * 15); color: #d6d6d6; white-space: nowrap; }
 .core .askbox { position: relative; margin: calc(var(--u) * 14) calc(var(--u) * 14) 0; }
 .next { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; height: calc(var(--u) * 38); margin: calc(var(--u) * 10) calc(var(--u) * 24) calc(var(--u) * -18); font-size: calc(var(--u) * 15); line-height: calc(var(--u) * 19); overflow: hidden; text-wrap: balance; }
-.ask { width: 100%; height: 50px; padding: 0 20px; border: 0; border-bottom: 1.5px solid #8a8a8a; border-radius: 0; background: none; font-size: 19px; user-select: text; caret-color: var(--ruby); transition: border-color .2s; }
+.ask { width: 100%; height: calc(var(--u) * 42); padding: 0 calc(var(--u) * 4); border: 0; border-bottom: 1.5px solid #8a8a8a; border-radius: 0; background: none; font-size: calc(var(--u) * 19); text-align: center; user-select: text; caret-color: var(--ruby); transition: border-color .2s; }
 .ask:hover { border-color: #cfcfcf; }
 .ask::placeholder { color: #a6a6a6; }
 .ask:focus { outline: none; border-color: var(--star); }
-.core .ask { height: calc(var(--u) * 42); padding: 0 calc(var(--u) * 4); font-size: calc(var(--u) * 19); text-align: center; }
-/* What a search finds is set straight on the black the galaxy has cleared for it. */
-.results { position: absolute; top: calc(100% + var(--u) * 12); left: 50%; width: calc(var(--u) * 470); transform: translateX(-50%); text-align: left; font-size: calc(var(--u) * 16); }
-.results li { position: relative; display: flex; align-items: baseline; gap: calc(var(--u) * 12); padding: calc(var(--u) * 7) calc(var(--u) * 14) calc(var(--u) * 7) calc(var(--u) * 30); color: #b4b4b4; }
+/* What a search finds is set straight on the black the galaxy has cleared for it, under the words that found it. */
+.core .askbox:has(li) { margin-inline: calc(var(--u) * -70); }
+.askbox:has(li) .ask, #overlay .ask { text-align: left; padding-left: calc(var(--u) * 34); }
+.results { position: absolute; top: calc(100% + var(--u) * 12); left: 0; right: 0; text-align: left; font-size: calc(var(--u) * 16); }
+.results li { position: relative; display: flex; align-items: baseline; gap: calc(var(--u) * 12); padding: calc(var(--u) * 7) calc(var(--u) * 4) calc(var(--u) * 7) calc(var(--u) * 34); color: #b4b4b4; }
 .results li::before { content: ""; position: absolute; left: calc(var(--u) * 11); top: calc(var(--u) * 16); width: calc(var(--u) * 5); height: calc(var(--u) * 5); border-radius: 50%; background: #6a6a6a; transition: scale .28s var(--swell), background .2s; }
 .results li[aria-selected=true] { color: #fff; }
 .results li[aria-selected=true]::before { background: #fff; scale: 1.9; }
-.results img { width: calc(var(--u) * 20); height: calc(var(--u) * 20); align-self: center; }
+.results li:has(img)::before { display: none; }
+.results img { position: absolute; left: calc(var(--u) * 3); top: calc(var(--u) * 8); width: calc(var(--u) * 21); height: calc(var(--u) * 21); }
 .results [aria-selected=true] img { filter: none; }
 .what { flex: 1; display: flex; gap: calc(var(--u) * 10); align-items: baseline; overflow: hidden; white-space: nowrap; }
 .what b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; max-width: 100%; color: #e4e4e4; }
@@ -60,18 +62,19 @@ input::placeholder, textarea::placeholder { color: #8c8c8c; opacity: 1; }
 .what small, .kind { color: #a6a6a6; font-size: calc(var(--u) * 14); overflow: hidden; text-overflow: ellipsis; }
 .asking .core { translate: 0 calc(var(--u) * -128); }
 .asking .bodies, .asking .next { pointer-events: none; }
-.coming { position: absolute; left: 0; right: 0; top: calc(50% - var(--u) * 340); text-align: center; font-size: calc(var(--u) * 27); font-weight: 640; font-stretch: 112%; line-height: 1.2; opacity: 0; pointer-events: none; }
+.coming { opacity: 0; pointer-events: none; }
+.coming p { position: absolute; left: 0; top: 0; font-size: calc(var(--u) * 17); font-weight: 640; font-stretch: 108%; line-height: 1.2; white-space: nowrap; }
 
 .system > * { position: absolute; left: 0; top: 0; width: max-content; }
 .system.left > * { text-align: right; }
 .system .row::before { content: ""; position: absolute; inset: 0 100% 0 auto; width: calc(var(--u) * 30); } /* its star is part of it */
 .system.left .row::before { inset: 0 auto 0 100%; }
 .system :is(.row, .name) { display: block; padding-bottom: calc(var(--u) * 5); font-size: calc(var(--u) * 16); line-height: 1.28; color: #e4e4e4; }
-.system .row b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; font-weight: 560; font-size: calc(var(--u) * 17); line-height: 1.28; }
-.system .row small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: calc(var(--u) * 15.5); line-height: 1.32; color: #c8c8c8; }
-.system .row.news b { font-weight: 640; -webkit-line-clamp: 2; }
+.system .row b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 560; font-size: calc(var(--u) * 17); line-height: 1.28; }
+.system .row small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: calc(var(--u) * 15.5); line-height: 1.32; color: #c8c8c8; text-wrap: balance; }
+.system .row:is(.news, .lead) b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-weight: 640; text-wrap: balance; }
 /* home.js finds how large it can be. */
-.system .row.lead b { font-weight: 780; font-stretch: 108%; letter-spacing: -.035em; line-height: .98; -webkit-line-clamp: 4; padding-bottom: .12em; color: #fff; text-wrap: balance; }
+.system .row.lead b { font-weight: 700; font-stretch: 108%; letter-spacing: -.03em; line-height: 1; -webkit-line-clamp: 4; padding-bottom: .12em; color: #fff; text-wrap: balance; }
 .system .row.lead b.long { font-weight: 700; font-stretch: 98%; letter-spacing: -.015em; line-height: 1.06; }
 .system .row.lead small { font-size: calc(var(--u) * 18); color: #e4e4e4; text-wrap: balance; }
 .system .row.now b { font-weight: 560; }
@@ -106,8 +109,9 @@ input::placeholder, textarea::placeholder { color: #8c8c8c; opacity: 1; }
 .pages { position: absolute; border-radius: 14px; overflow: hidden; visibility: hidden; }
 .paged .pages { visibility: visible; background: #0c0c0c; }
 #inner[inert] .pages, #inner[inert] .pages * { visibility: hidden; }
-.where, .clockhome { position: absolute; white-space: nowrap; font-size: calc(var(--u) * 19); line-height: calc(var(--u) * 28); }
+.where, .clockhome { position: absolute; white-space: nowrap; font-size: calc(var(--u) * 18); line-height: calc(var(--u) * 28); }
 .where { transform: translate(-100%, -50%); color: #b4b4b4; }
+.place { color: #e4e4e4; }
 .clockhome { transform: translateY(-50%); font-weight: 640; font-stretch: 112%; font-variant-numeric: lining-nums; transition: color .2s; }
 .clockhome:hover { text-decoration: underline calc(var(--u) * 1.5); text-underline-offset: .2em; }
 .bar { position: absolute; transform: translateY(-50%); }
@@ -117,10 +121,10 @@ input::placeholder, textarea::placeholder { color: #8c8c8c; opacity: 1; }
 .star.left::before { left: auto; right: calc(var(--u) * -14); }
 .star b, .star i { font-style: normal; font-weight: 440; color: #b4b4b4; }
 .star small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.star b { font-weight: 560; font-size: calc(var(--u) * 17); line-height: calc(var(--u) * 23); color: #dcdcdc; transition: color .2s; }
+.star b { overflow-wrap: anywhere; font-weight: 560; font-size: calc(var(--u) * 17); line-height: calc(var(--u) * 23); color: #dcdcdc; transition: color .2s; }
 .star small { color: #b4b4b4; font-size: calc(var(--u) * 15); line-height: 1.32; text-wrap: balance; transition: color .2s; }
 /* Set to the right, a cut line hangs its ellipsis past the edge, so there is room for it there. */
-:is(.star.left, .system.left .row:not(.lead)) :is(b, small) { padding-right: 1em; margin-right: -1em; }
+:is(.star.left b, .system.left .row:not(.lead) :is(b, small)) { padding-right: 1em; margin-right: -1em; }
 .star.bright b { font-weight: 660; color: #fff; }
 .star:is(:hover, :focus-visible) :is(b, small) { color: #fff; }
 .star:hover b { text-decoration: underline rgb(255 255 255 / .8) calc(var(--u) * 1.5); text-underline-offset: .2em; }
@@ -173,11 +177,15 @@ h2 { font-size: 26px; font-weight: 640; font-stretch: 108%; line-height: 1.2; te
 /* Overlays */
 #overlay { position: fixed; inset: 0; display: none; }
 #overlay.on { display: block; }
-.scrim { position: absolute; inset: 0; background: rgb(0 0 0 / .92); }
-#overlay .askbox { --u: calc(100vh / 720); position: absolute; top: 24vh; left: 50%; width: calc(var(--u) * 470); margin: 0; transform: translateX(-50%); }
+/* Over an area it is the same search, inside the ring that is already there. */
+.scrim { position: absolute; inset: 0; }
+#overlay .askbox { position: absolute; top: calc(50% - var(--u) * 146); left: 50%; width: calc(var(--u) * 470); margin: 0; transform: translateX(-50%); }
+body:has(#overlay.on) #inner { visibility: hidden; }
 input[type=range] { accent-color: var(--star); width: 160px; }
-#toast { position: fixed; bottom: 7.2vh; left: 50%; transform: translateX(-50%); z-index: 9; }
+/* Said at the top, where nothing is covered. */
+#toast { position: fixed; font-size: max(15px, 2.1vh); top: 1.6vh; left: 50%; transform: translateX(-50%); z-index: 9; }
 #toast p { background: var(--star); color: #000; padding: 11px 20px; border-radius: 22px; max-width: 70ch; }
+#toast button { margin-left: 16px; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 

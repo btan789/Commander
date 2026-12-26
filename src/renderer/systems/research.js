@@ -3,7 +3,7 @@ import { h, fill, ago } from '../util.js';
 import { state, saveTopics, flushTopics, changed, onEvent, toast } from '../state.js';
 import { ASSISTANTS } from '../services.js';
 import { sheet, selected } from '../web.js';
-import { address, addNote, brief, clipping, host, isWeb, latestTopic, linked, linkAt, nameFor, neighbour, newest, noteLines, passing, searched, split, tidy, whyNot } from './topics.js';
+import { address, addNote, brief, clipping, host, isWeb, latestTopic, linked, linkAt, nameFor, neighbour, newest, noteLines, searched, split, tidy, whyNot } from './topics.js';
 
 const LIVE = 5; // pages kept running at once; the rest load again when they're turned to
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -21,7 +21,6 @@ export function createResearch({ go }) {
   const fresh = new WeakSet(); // pages that opened behind this one and haven't been looked at
   const unnamed = new WeakSet(); // topics still waiting for a proper name
   const rest = new WeakMap(); // topic -> where it was left
-  const followed = new WeakSet(); // topics where a link led somewhere, even if it was only a look
   const closing = new Set();
   let helper = null;
   let saved = 0;
@@ -73,7 +72,7 @@ export function createResearch({ go }) {
         if (tab.url === u) return;
         const moved = host(u) !== host(tab.url);
         tab.url = u;
-        if (moved) { tab.title = nameFor(u); followed.add(owner); } // until the new page says what it's called
+        if (moved) tab.title = nameFor(u); // until the new page says what it's called
         owner.updated = Date.now();
         saveTopics();
       },
@@ -124,7 +123,14 @@ export function createResearch({ go }) {
   }
   function close(tab) {
     if (!topic?.tabs.includes(tab) || closing.has(tab)) return;
+    const from = topic, at = from.tabs.indexOf(tab);
     closing.add(tab);
+    toast('Page closed.', ['Undo', () => {
+      closing.delete(tab);
+      choose(from);
+      if (!from.tabs.includes(tab)) { from.tabs.splice(at, 0, tab); keep(); }
+      go('research', keyOf(tab));
+    }]);
     const next = top?.tab === tab && neighbour(topic.tabs.filter((t) => t === tab || !closing.has(t)), tab);
     if (next) go('research', keyOf(next)); else { settle(); if (!topic.tabs.length) go('research', `new:${topic.id}`); }
   }
@@ -159,14 +165,9 @@ export function createResearch({ go }) {
     go('research', keyOf(tab));
   }
 
-  // From home every search is a new question, so it starts its own topic. Inside a topic it belongs there.
+  // A search from anywhere joins the topic that was last open: only "New topic" starts another.
   function enter({ query }) {
-    if (!active || !topic) {
-      const last = latestTopic(state.topics);
-      if (passing(last) && !followed.has(last)) state.topics = state.topics.filter((t) => t !== last);
-      top = null;
-      begin();
-    }
+    if (!topic) topic = latestTopic(state.topics) || begin();
     const tab = add(address(query, state.settings.searchEngine));
     seen.set(tab, ++clock);
     return keyOf(tab);
@@ -261,7 +262,7 @@ export function createResearch({ go }) {
       onkeydown: (e) => { if (/^Arrow/.test(e.key) && topic?.notes.trim()) e.stopPropagation(); },
       onclick: (e) => { const { url } = e.target.closest('[data-url]')?.dataset || {}; if (url && getSelection().isCollapsed) visit(url); else link(); } });
     const jump = h('button', { class: 'jump', hidden: true, onclick: () => visit(jump.dataset.url) });
-    const el = h('div', { class: 'web pad' }, name, area, jump);
+    const el = h('div', { class: 'web pad' }, h('p', { class: 'pad-of' }, 'Notes on'), name, area, jump);
     function save() { clearTimeout(timer); timer = 0; keep(); }
     const read = (at) => {
       const lines = [];
@@ -327,9 +328,9 @@ export function createResearch({ go }) {
     onblur: () => { if (field.value === current()?.url) field.value = ''; } });
   // Pressing the address puts it in the box, to read in full, copy or change.
   const site = h('button', { class: 'site', onclick: () => { field.focus(); field.value = current()?.url || ''; field.select(); } });
-  const saving = act(KEEP, 'Save what you’ve selected, or a link to this page, to the notes (⌘S)', clip, 'main');
+  const saving = act(KEEP, 'Save what you’ve selected, or a link to this page, to the notes (⌘S)', clip, 'plain save');
   const jot = act('Write a note', 'Write a note without leaving the page (⌘N)', () => startNote());
-  const shut = act('Close', 'Close this page (⌘W)', () => close(top.tab));
+  const shut = act('Close page', 'Close this page (⌘W)', () => close(top.tab));
   const quick = h('textarea', { rows: '1', 'aria-label': 'Quick note', placeholder: 'Write a note, then press Return',
     onkeydown: (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); addQuick(); }
@@ -409,7 +410,7 @@ export function createResearch({ go }) {
     const at = topicview.querySelector('ul')?.scrollTop || 0;
     fill(topicview, h('h2', { class: it.far ? '' : 'told-aloud' }, it.far ? 'More pages' : 'Topics'),
       h('ul', { class: 'scroll' }, list.map((x) => {
-        if (it.far) return row(keyOf(x), x.title || nameFor(x.url), host(x.url), () => { seen.set(x, ++clock); go('research', keyOf(x)); }, [['Close', () => close(x), 'shut']]);
+        if (it.far) return row(keyOf(x), x.title || nameFor(x.url), host(x.url), () => { seen.set(x, ++clock); go('research', keyOf(x)); }, [['Close page', () => close(x), 'shut']]);
         const now = x === topic;
         if (x === naming) return h('li', { class: 'now' }, h('input', { type: 'text', class: 'called', value: x.title, maxlength: '80', 'data-key': `name:${x.id}`, 'aria-label': 'Topic name', spellcheck: 'false',
           // Return must not also press the row that gets the keyboard next.
@@ -457,7 +458,7 @@ export function createResearch({ go }) {
     return true;
   }
   const mine = () => active && !document.getElementById('overlay').className;
-  onEvent('key', (k) => { if (!mine()) return; if (k === 'escape?') { if (current()) hintAt('Escape again for home'); } else press(k); });
+  onEvent('key', (k) => { if (!mine()) return; if (k === 'escape?') { if (current()) hintAt('Escape again to leave'); } else press(k); });
   addEventListener('keydown', (e) => {
     if (!mine() || e.altKey) return;
     if (state.isMac ? e.metaKey : e.ctrlKey) { if (!e.shiftKey && press(e.key.toLowerCase())) e.preventDefault(); return; }

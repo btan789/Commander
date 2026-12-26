@@ -4,10 +4,11 @@ import { disc } from '../shared.js';
 import { GROUPS, groupApps, groupOf, move, sizes, whoIs } from './app-groups.js';
 
 const HOLD = 500; // ms of pressing that asks for more
+const ROOM = 28; // icons there is room for along the arm at home
 const FEW = 7; // open apps there is room for beside a group's name
 const count = (g) => (g.open ? `${g.open} open` : `${g.apps.length} ${g.apps.length === 1 ? 'app' : 'apps'}`);
 
-export function createApps() {
+export function createApps({ go }) {
   const el = h('article', { class: 'reader appset' });
   // Held-down Enter must not press what comes next, such as Open on a card.
   el.addEventListener('keydown', (e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); });
@@ -133,7 +134,8 @@ export function createApps() {
       now = about = null;
       const err = state.errors.installed || state.errors.running, waiting = !err && !state.installed;
       const sig = JSON.stringify([err?.message, waiting]);
-      if (sig !== drawn) fill(el, h('div', { class: 'blank' }, h('h2', {}, waiting ? 'Finding your apps…' : err ? 'Can’t list your apps yet' : 'No apps found'), !waiting && h('p', {}, err?.message || 'Apps you install will appear here.')));
+      if (sig !== drawn) fill(el, h('div', { class: 'blank' }, h('h2', {}, waiting ? 'Finding your apps…' : err ? 'Can’t list your apps yet' : 'No apps found'), !waiting && h('p', {}, err?.message || 'Apps you install will appear here.'),
+        err && h('button', { class: 'main', 'data-key': 'again', onclick: () => { act('refresh', 'installed'); act('refresh', 'running'); } }, 'Try again')));
       drawn = sig;
       return el;
     }
@@ -170,7 +172,6 @@ export function createApps() {
     if (!still) large = new Set(apps.filter((a) => a.pid).map((a) => a.path));
     const top = apps.filter((a) => large.has(a.path)).length, rest = apps.length - top;
     const { closed: [s, room], open: [big, wide] } = sizes(rest, top);
-    shelf.classList.toggle('full', rest > 12);
     for (const [k, v] of Object.entries({ '--rest': s, '--room': room, '--large': big, '--wide': wide })) shelf.style.setProperty(k, v);
     const list = apps.map(tile);
     if (top && rest) list.splice(top, 0, gap);
@@ -209,10 +210,11 @@ export function createApps() {
       inside = !!it;
     },
     glance() {
-      const on = state.running || [];
+      const on = state.running || [], few = on.length > ROOM ? on.slice(0, ROOM - 1) : on;
       return { weight: 0.3, line: on.length ? `${on.length} open` : state.running ? 'None open' : state.errors.running ? 'Can’t list them yet' : '',
         // Each one open is an icon on the arm: home.js knows how to string them along it.
-        ...(on.length ? { apps: true, stars: on.slice(0, 28).map((a) => ({ key: `app:${a.path}`, label: a.name, app: a, v: 0.42, run: () => act('openApp', a.path) })) } : { stars: [{ key: 'apps', label: '', v: 0.3 }] }) };
+        ...(on.length ? { apps: true, stars: [...few.map((a) => ({ key: `app:${a.path}`, label: a.name, app: a, v: 0.42, run: () => act('openApp', a.path) })),
+          ...(few.length < on.length ? [{ key: 'apps', label: '', app: { name: `${on.length - few.length} more`, mark: `+${on.length - few.length}` }, v: 0.42, run: () => go('apps') }] : [])] } : { stars: [{ key: 'apps', label: '', v: 0.3 }] }) };
     },
   };
 }

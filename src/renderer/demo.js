@@ -21,6 +21,7 @@ const texts = [
 ].map((t) => ({ id: `im:${t.ref}`, ref: t.ref, guid: `demo-${t.ref}`, kind: 'imessage', from: t.from, address: t.address, subject: '', text: t.thread.at(-1)[1], ts: now - t.m * MIN, unread: t.unread, thread: t.thread.map(([w, text], i) => ({ id: i, mine: w === 'me', text, from: w === 'me' ? '' : t.from, ts: now - (t.m + (t.thread.length - i - 1) * 4) * MIN })) }));
 
 const events = [
+  ['Shoulder test', day(-1, 15), 1.5, 'Lab 2', [['Priya Raman', 'priya@northwind.dev']], ''],
   ['Stand-up', today(9, 30), 0.5, '', [], ''],
   ['Heat shield review', today(14), 1, 'Room 4', [['Priya Raman', 'priya@northwind.dev'], ['Tomás Ferreira', 'tomas@northwind.dev']], 'https://meet.google.com/abc-defg-hij'],
   ['Climb with Maya', today(18, 30), 2, 'The Wall, Södermalm', [], ''],
@@ -30,7 +31,7 @@ const events = [
   ['Materials conference', day(4, 0), 48, 'Göteborg', [], '', true],
   ['Talk on heat shields', day(5, 13), 1, 'Hall B', [['Hana Sato', 'hana@fieldnotes.example']], ''],
   ['Late train home', day(5, 22, 40), 3.5, '', [], ''],
-].map(([title, start, hrs, location, people, join, allDay = false], i) => ({ id: `e${i}`, title, start, end: start + hrs * HR, allDay, location, calendar: 'Work', url: '', join, people: people.map(([name, address]) => ({ name, address })) }));
+].map(([title, start, hrs, location, people, join, allDay = false], i) => ({ id: `e${i - 1}`, title, start, end: start + hrs * HR, allDay, location, calendar: 'Work', url: '', join, people: people.map(([name, address]) => ({ name, address })) }));
 
 // Apple's own apps are known by identifier; the rest say what they are.
 const installed = [

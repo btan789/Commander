@@ -3,16 +3,17 @@
 import { h, fill, weatherLine } from './util.js';
 import { state } from './state.js';
 import { disc } from './shared.js';
-import { along, onArm, project, shore, strand } from './orbit.js';
+import { TOP, along, onArm, project, shore, strand } from './orbit.js';
 
 const LEAD = 0.6, NEWS = 0.45; // how much something must matter to be set large, and to be written out at all
 const SIDES = { messages: 1, day: 1, research: 1, apps: -1, mac: -1, ai: -1 };
-const REST = { messages: -154, day: 42, research: 214, ai: -196, mac: -62, apps: 36 }; // where each would like to be, in u from the middle
+const REST = { messages: -214, day: -26, research: 214, ai: -196, mac: -62, apps: 36 }; // how high each name stands, in u from the middle: always the same, whatever is under it
 
 // The thing that matters most is set as large as its room allows, without breaking a word: how large, in u, and over
 // how many lines. Two lines rather than three, and a person's name stays whole for as long as it can.
 const FIT = [[46, 2], [42, 2], [38, 2], [35, 2], [35, 3], [30, 4], [26, 4], [22, 4], [19, 4], [17, 5]], NAME = [[45, 1], [40, 1], [35, 1], [30, 1], ...FIT.slice(6)];
 const TALL = 160; // the most room it can take, in u
+const TAU = Math.PI * 2;
 
 const wander = (i) => Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1; // the same irregular place every time
 
@@ -24,7 +25,7 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
   const ask = createCommand({ go, onQuery });
   const core = h('div', { class: 'core' }, date, clock, air, h('div', { class: 'askbox' }, ask.input, ask.list), told);
   const bodies = h('div', { class: 'bodies' });
-  const coming = h('p', { class: 'coming', 'aria-hidden': 'true' }); // the area a turn is bringing to the top
+  const coming = h('div', { class: 'coming', 'aria-hidden': 'true' }, systems.map((s) => h('p', {}, s.title))); // what each part of the galaxy is, while it turns
   el.append(core, bodies, coming);
 
   const labels = new Map();
@@ -65,13 +66,17 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
 
   // Each row starts at the edge of the arm, so the arm is the margin the type is set to.
   function layout(g) {
-    const { u, cx, cy } = g, gap = 19 * u, rim = 20 * u;
+    const { u, cx, cy } = g, gap = 19 * u, rim = 56 * u;
     for (const side of [1, -1]) {
       const column = shown.filter((c) => c.side === side).sort((a, b) => REST[a.id] - REST[b.id]);
-      for (const c of column) c.y = REST[c.id] * u;
       for (let pass = 0; pass < 3; pass++) {
+        for (const c of column) c.y = REST[c.id] * u - (c.rows[0].line || 0) + (c.tall ||= 0) / 2;
+        // Keep to the window, and out of each other's way.
+        const space = 34 * u, top = -cy + 34 * u, end = cy - 66 * u;
+        const settle = (list, dir, wall) => { let edge = wall; for (const c of list) { const half = c.tall / 2; c.y = dir > 0 ? Math.max(c.y, edge + half) : Math.min(c.y, edge - half); edge = c.y + dir * (half + space); } };
+        settle(column, 1, top); settle([...column].reverse(), -1, end); settle(column, 1, top);
         for (const c of column) {
-          let y = c.y - (c.tall || 0) / 2;
+          let y = c.y - c.tall / 2;
           c.tall = 0;
           for (const r of c.rows) {
             const line = r.line ||= half(r);
@@ -88,10 +93,6 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
             y += r.tall + after; c.tall += r.tall + after;
           }
         }
-        // Keep to the window, and out of each other's way.
-        const space = 34 * u, top = -cy + 34 * u, end = cy - 66 * u;
-        const settle = (list, dir, wall) => { let edge = wall; for (const c of list) { const half = c.tall / 2; c.y = dir > 0 ? Math.max(c.y, edge + half) : Math.min(c.y, edge - half); edge = c.y + dir * (half + space); } };
-        settle(column, 1, top); settle([...column].reverse(), -1, end); settle(column, 1, top);
       }
     }
     for (const c of shown) {
@@ -125,6 +126,19 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
     }
   }
 
+  // While it turns, each area's name goes round beside it, outside the arm, and the one at the top is the largest.
+  function names(g, turn) {
+    return shown.map((c, i) => {
+      const { u } = g, el = coming.children[i], o = project(g, c.phi + turn, c.rho), long = Math.hypot(o.x, o.y), [nx, ny] = [o.x / long, o.y / long];
+      const off = Math.abs(((((c.phi + turn - TOP) % TAU) + TAU + Math.PI) % TAU) - Math.PI), near = Math.max(0, 1 - off * 1.6), size = 1 + 0.6 * near;
+      const [w, tall] = (el.size ||= {})[u] ||= [el.offsetWidth / 2, el.offsetHeight / 2], out = 20 * u + size * Math.hypot(nx * w, ny * tall);
+      const keep = (v, most) => Math.max(-most, Math.min(most, v)), x = keep(o.x + nx * out, g.cx - size * w - 20 * u), y = keep(o.y + ny * out, g.cy - size * tall - 20 * u);
+      el.style.transform = `translate(${g.cx + x - w}px, ${g.cy + y - tall}px) scale(${size})`;
+      el.style.opacity = 0.62 + 0.38 * near;
+      return { x: g.cx + x - size * w, y: g.cy + y - size * tall, w: 2 * size * w, h: 2 * size * tall };
+    });
+  }
+
   function tick() {
     const d = new Date();
     const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[ap]\.?m\.?$/i, '');
@@ -150,7 +164,7 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
   }
 
   return {
-    ask, bodies, labels, build, tick, coming, told,
+    ask, bodies, labels, build, tick, coming, names, told,
     // The type the dust must keep clear of.
     boxes: () => shown.flatMap((c) => [...c.rows.map((r) => ({ x: r.left, y: r.top, w: r.w, h: r.tall })), ...c.icons.filter((i) => i.el.matches(':hover, :focus-visible')).map((i) => { const { x, y, width: w, height: h } = i.el.lastChild.getBoundingClientRect(); return { x, y, w, h }; })]),
     stops: () => shown.map((c) => c.phi),
