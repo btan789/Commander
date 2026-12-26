@@ -54,10 +54,11 @@ export function createSky(canvas) {
 
     const areas = new Float32Array(24), knots = new Float32Array(11);
     home.clusters.forEach((c, i) => { areas.set([c.x, c.half, c.glow * (1 + 0.8 * f.heat(`sys:${c.id}`)), ARM.from + armTurn(c.side)], i * 4); });
+    if (!f.items.length) knots.fill(0.8); // an area with nothing in it yet is still a place
     const mid = Math.floor(f.pos + 0.5);
     for (const it of f.items) { const k = Math.round(it.off + f.pos) - mid + 5; if (k >= 0 && k < 11) knots[k] = it.glow * (1 + 0.7 * f.heat(`star:${it.key}`)); }
     const ring = { a: clamp((p - 0.35) / 0.65), grow: mix(0.55, 1, go), spin: f.pos / Math.max(1, f.n) };
-    dust.draw({ g, moving: f.moving, warming: f.warming, p: go, turn, wide, zoom, door: f.door, pos: f.pos, n: Math.max(1, f.n), q: f.q, knots, areas, boxes: f.boxes, bright: f.reveal * mix(1, 0.5, f.asking), ring: f.ring && { ...f.ring, ...ring }, loop: f.items.some((it) => it.spans) && { arcs: spans(f), names: f.ring?.boxes, thread: 0, ...ring } });
+    dust.draw({ g, moving: f.moving, warming: f.warming, p: go, turn, wide, zoom, door: f.door, pos: f.pos, n: Math.max(1, f.n), q: f.q, knots, stars: f.q ? f.items.map((it) => { const o = spot(g, it.off, f.n, 1); return { x: o.x, y: o.y, glow: o.alpha * it.glow * (1 + 0.7 * f.heat(`star:${it.key}`)) }; }) : [], areas, boxes: f.boxes, bright: f.reveal * mix(1, 0.5, f.asking), ring: f.ring && { ...f.ring, ...ring }, loop: f.items.some((it) => it.spans) && { arcs: spans(f), names: f.ring?.boxes, thread: 0, ...ring } });
 
     ctx.setTransform(f.dpr, 0, 0, f.dpr, 0, 0);
     ctx.clearRect(0, 0, g.W, g.H);
@@ -109,7 +110,7 @@ export function createSky(canvas) {
     // Stars the open area also shows travel to their new places; the rest fly past.
     const seen = new Set(), come = clamp((p - 0.3) / 0.7);
     if (p) for (const it of f.items) {
-      for (const s of it.stars || [{ key: it.key, at: 0.5, v: it.bright ? 0.72 : 0.22 }]) {
+      for (const s of it.stars || [{ key: it.key, at: 0.5, v: it.v ?? (it.bright ? 0.72 : 0.22) }]) {
         if (s.carried) continue;
         const o = spot(g, it.off + (s.at - 0.5), f.n, f.q), was = from.get(s.key), hot = f.heat(`star:${s.key}`);
         let { x, y } = o, a = o.alpha * come;

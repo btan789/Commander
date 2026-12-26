@@ -72,9 +72,27 @@ weather.week = [[17, 8, 61, null], [15, 7, 2, [30, 9]], [19, 9, 0, [5, 12]], [21
 }));
 
 const topics = [
-  { id: 't1', title: 'Ablative heat shield materials', notes: 'PICA vs cork phenolic\n\nCork is a third of the cost but chars unevenly above 1,300°.\nAsk Priya about the shoulder region.\n', tabs: [{ url: 'https://en.wikipedia.org/wiki/Atmospheric_entry', title: 'Atmospheric entry' }, { url: 'https://www.google.com/search?q=PICA+vs+cork', title: 'PICA vs cork' }], updated: now - 5 * HR },
+  { id: 't1', title: 'Ablative heat shield materials', notes: 'PICA vs cork phenolic\n\nCork is a third of the cost but chars unevenly above 1,300°.\n\n“An ablative shield chars, melts and wears away on purpose, and each layer that leaves takes its heat with it.”\nAtmospheric entry\nhttps://en.wikipedia.org/wiki/Atmospheric_entry\n\nAsk Priya about the shoulder region.\n', tabs: [{ url: 'https://en.wikipedia.org/wiki/Atmospheric_entry', title: 'Atmospheric entry' }, { url: 'https://www.google.com/search?q=PICA+vs+cork', title: 'PICA vs cork' }], updated: now - 5 * HR },
   { id: 't2', title: 'Restoring an old telescope', notes: 'Mirror can be re-silvered at home.\n', tabs: [{ url: 'https://en.wikipedia.org/wiki/Newtonian_telescope', title: 'Newtonian telescope' }], updated: now - 50 * HR },
 ];
+
+// What the preview shows where the Mac app has the live page.
+export const samplePages = {
+  'https://en.wikipedia.org/wiki/Atmospheric_entry': [
+    'A craft coming home from orbit is moving at nearly eight kilometres a second. All of that energy has to go somewhere, and most of it goes into the air ahead of it, which is squeezed so quickly that it glows.',
+    'A blunt shape keeps the hottest gas away from the craft. The shock wave stands off in front of the shield, and most of the heat is carried around the sides instead of through it.',
+    'What reaches the surface is taken by the shield itself. An ablative shield chars, melts and wears away on purpose, and each layer that leaves takes its heat with it.',
+    'Reusable craft use tiles that radiate the heat back out instead. They last longer, but they are fragile and have to be checked one by one after every flight.',
+  ],
+  'https://www.google.com/search?q=PICA+vs+cork': [
+    'PICA is a light carbon felt soaked in phenolic resin. It takes the most heat for its weight, so it is what capsules coming back from deep space are covered with.',
+    'Cork bound with resin is cheap and easy to shape by hand. It has long covered the parts of rockets and capsules that get warm rather than white hot, though it wears away less evenly.',
+  ],
+  'https://en.wikipedia.org/wiki/Newtonian_telescope': [
+    'A Newtonian telescope gathers light with a curved mirror at the bottom of an open tube, and a small flat mirror near the top turns that light out to the side, where the eyepiece is.',
+    'The mirrors carry a very thin coating of metal that dulls over the years. It can be taken off and laid down again without touching the shape of the glass underneath.',
+  ],
+};
 
 const settings = { setupDone: true, place: { name: 'Stockholm', region: 'Sweden', lat: 59.3, lon: 18.1 }, units: 'celsius', mail: true, messages: true, calendar: true, services: ['slack', 'teams'], searchEngine: 'google', assistant: 'claude', hotkey: 'Alt+Space', takeover: false, openAtLogin: false, appGroups: {} };
 const system = {

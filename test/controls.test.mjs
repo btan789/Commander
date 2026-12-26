@@ -8,7 +8,7 @@ import Module, { createRequire } from 'node:module';
 // The page's modules look for a window when they load, and mac.js for Electron; the logic under test needs neither.
 globalThis.window = {};
 globalThis.location = { hash: '#demo' };
-const { latest, span, batteryLine, wifiLine, bluetoothLine } = await import('../src/renderer/controls.js');
+const { latest, span, batteryLine, wifiLine, bluetoothLine, lengthTo, reach } = await import('../src/renderer/controls.js');
 const { state } = await import('../src/renderer/state.js');
 const { createMac, size, HOTKEYS } = await import('../src/renderer/systems/mac.js');
 
@@ -38,6 +38,12 @@ test('a change that fails is reported once, unless a later one worked', async ()
   go(-3);
   await wait(20);
   assert.deepEqual(done, [[2, undefined], [-3, 'no']]);
+});
+
+test('the arc is lit for exactly as much of its length as the volume', () => {
+  for (const [share, x] of [[0, 0], [0.5, 0.5], [1, 1]]) { assert.ok(Math.abs(reach(share) - x) < 1e-6); assert.ok(Math.abs(lengthTo(x) - share) < 1e-6); }
+  for (let v = 0; v <= 100; v++) assert.equal(Math.round(100 * lengthTo(reach(v / 100))), v); // pointing at the star changes nothing
+  assert.ok(reach(0.2) < 0.2 && reach(0.8) > 0.8, 'it is steeper towards its feet');
 });
 
 test('what the glance says', () => {

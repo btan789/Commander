@@ -10,16 +10,46 @@ const LOOP_SIZE = { rx: 334, ry: 268, round: 0.88 };
 
 export function geometry(W, H) {
   const u = Math.min(H / 720, W / 1180), cx = W / 2, cy = H / 2;
+  const top = 34 * u, foot = cy + 254 * u; // the way home is at the foot of the ring, whatever is inside it
   return {
     W, H, u, cx, cy,
     home: { R: 238 * u, tilt: TILT, lean: LEAN },
-    // Open: one loop of an arm around whatever is being read, or two banks beside a page.
+    // Open: one loop of an arm around whatever is being read, drawn out wider where that is a page.
     loop: { cy: cy - 12 * u, rx: LOOP_SIZE.rx * u, ry: LOOP_SIZE.ry * u, round: LOOP_SIZE.round },
-    page: { cy: H * 0.452, hw: W * 0.31, hh: H * 0.36, step: H * 0.205 },
+    page: wider(Math.min(W * 0.3, W / 2 - 256 * u), top, foot, u, W),
     // The controls: always here, whatever is open.
     pod: { cx, cy: H - 32 * u, w: 250 * u, h: 36 * u },
   };
 }
+
+/* ---------- around a page ---------- */
+
+// The same closed ring, only as square as it must be for a page and the line under it to stand inside. This is
+// its right half, from the top round to the foot, as points the same distance apart.
+const HALF = 64;
+function wider(hw, top, foot, u, W) {
+  const ring = { cy: (top + foot) / 2, rx: hw + 66 * u, ry: (foot - top) / 2 }, page = { top: top + 34 * u, foot: foot - 74 * u };
+  let n = 2.4;
+  while (((hw + 11 * u) / ring.rx) ** n + ((ring.cy - page.top) / ring.ry) ** n > 1) n += 0.1;
+  const line = Array.from({ length: 401 }, (_, i) => { const a = (i / 400) * Math.PI, c = Math.cos(a); return [ring.rx * Math.sin(a) ** (2 / n) || 0, -ring.ry * Math.sign(c) * Math.abs(c) ** (2 / n)]; });
+  const far = [0];
+  line.forEach((p, i) => { if (i) far.push(far[i - 1] + Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1])); });
+  let k = 0;
+  ring.line = Array.from({ length: HALF + 1 }, (_, i) => {
+    const d = (far.at(-1) * i) / HALF;
+    while (k < line.length - 2 && far[k + 1] < d) k++;
+    const f = (d - far[k]) / (far[k + 1] - far[k]);
+    return { x: mix(line[k][0], line[k + 1][0], f), y: mix(line[k][1], line[k + 1][1], f) };
+  });
+  return { hw, cy: (page.top + page.foot) / 2, hh: (page.foot - page.top) / 2, bar: foot - 43 * u, ring, room: W / 2 - ring.rx - 30 * u };
+}
+// t: 0 is the top, 1 the foot reached down the right and -1 the foot reached down the left.
+export function swept({ cx, page: { ring } }, t) {
+  const at = Math.min(1, Math.abs(t)) * HALF, i = Math.min(HALF - 1, Math.floor(at)), [p, q] = [ring.line[i], ring.line[i + 1]];
+  return { x: cx + (Math.sign(t) || 1) * mix(p.x, q.x, at - i), y: ring.cy + mix(p.y, q.y, at - i) };
+}
+// How far round something at that height is, measured from the middle of the ring.
+function level({ page: { ring: { line: s } } }, y) { const i = Math.max(1, s.findIndex((p) => p.y >= y)); return (i - 1 + (y - s[i - 1].y) / (s[i].y - s[i - 1].y)) / HALF; }
 
 /* ---------- the disc ---------- */
 
@@ -76,8 +106,9 @@ export function swing(stops, turn) {
 // How far round a side something is, where 4.5 is the very bottom. Nothing comes to rest there, because
 // that's where the way home is: with an even number, the left side holds one more than the right.
 const OPEN = 1.7;
+const side = (off, count) => (off < 0 ? Math.floor(count / 2) : Math.ceil(count / 2) - 1); // how many are on it
 const round = (off, count) => {
-  const half = (off < 0 ? Math.floor(count / 2) : Math.ceil(count / 2) - 1) + 0.5, o = Math.abs(off);
+  const half = side(off, count) + 0.5, o = Math.abs(off);
   // What's open is given more of the arm than its neighbours: a day unrolls as it comes to the top.
   const wide = o < 0.5 ? o * OPEN : 0.5 * OPEN + ((o - 0.5) * (half - 0.5 * OPEN)) / (half - 0.5);
   return Math.min(4.5, (wide / half) * 4.5);
@@ -90,13 +121,13 @@ export function spot(g, off, n, q) {
   const { loop, page, cx } = g, a = (k / 4.5) * Math.PI;
   const bend = (v, r) => r * Math.sign(v) * Math.abs(v) ** loop.round;
   const ring = { x: cx + s * bend(Math.sin(a), loop.rx), y: loop.cy - bend(Math.cos(a), loop.ry) };
-  // Along the top of the page, then down past the corner.
-  const o = Math.abs(off), edge = page.hw + 26 * g.u, top = page.cy - page.hh - 24 * g.u, first = page.cy - page.step * 1.5;
-  const bank = { x: cx + s * edge * Math.min(1, o * 1.6), y: o < 1 ? mix(top, first, Math.max(0, (o - 0.4) / 0.6)) : first + (o - 1) * page.step };
+  // Around a page they are spread down the straight of each side, however many there are.
+  const o = Math.abs(off), many = side(off, count), down = (v) => level(g, page.ring.ry * (-0.86 + (1.5 * (v - 0.5)) / many));
+  const bank = swept(g, s * (o < 1 ? o * down(1) : down(Math.min(o, many + 0.5))));
   // What goes round the bottom dips out of sight.
   const limit = n > SLOTS ? SLOTS / 2 : 9;
   const fade = Math.min(1, (4.5 - k) * 2.2, Math.max(0, (limit - o) * 2));
-  return { x: mix(ring.x, bank.x, q), y: mix(ring.y, bank.y, q), alpha: mix(fade, Math.min(1, Math.max(0, 4.5 - o) * 3), q), side: s };
+  return { x: mix(ring.x, bank.x, q), y: mix(ring.y, bank.y, q), alpha: mix(fade, Math.min(1, Math.max(0, many + 0.5 - o) * 3), q), side: s };
 }
 
 // A short list goes all the way round and wraps. A long one has two ends.

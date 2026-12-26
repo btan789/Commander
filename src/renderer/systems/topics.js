@@ -38,11 +38,31 @@ export function clipping({ url, title }, selected) {
   const words = (selected || '').replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean).join('\n').slice(0, 20000);
   return `${words ? `“${words}”\n` : ''}${title || host(url)}\n${url}`;
 }
+// Whether a link to the page is in the notes already.
+export const linked = (notes, url) => notes.split('\n').some((l) => l.trim() === url);
 // The newest thing in the notes, short enough for a circle.
 export function newest(notes) {
   const block = notes.trim().split(/\n\s*\n/).at(-1).split('\n').map((l) => l.trim()).filter(Boolean);
   const plain = block.filter((l) => !isWeb(l));
   return ((plain.length < block.length ? plain[0] : plain.at(-1)) || block[0] || '').slice(0, 140);
+}
+// What each line of the notes is, so something saved from a page reads as one: the words quoted, then the page
+// they came from, then its address. Everything else is just written.
+export function noteLines(lines) {
+  const out = lines.map(() => ({ kind: '' }));
+  for (let from = 0; from < lines.length; from++) {
+    if (!lines[from].trim()) continue;
+    let to = from;
+    while (to + 1 < lines.length && lines[to + 1].trim()) to++;
+    const url = lines[to].trim();
+    if (/^https?:\/\/\S+$/i.test(url)) {
+      out[to] = { kind: 'address', url };
+      if (to > from) out[to - 1] = { kind: 'source', url };
+      if (/^“/.test(lines[from]) && to - from > 1) { for (let i = from; i < to - 1; i++) out[i] = { kind: 'quote', url }; out[to - 1].tied = true; }
+    }
+    from = to;
+  }
+  return out;
 }
 // The address on the line the caret is on.
 export function linkAt(text, caret) {

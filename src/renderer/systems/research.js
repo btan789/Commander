@@ -3,7 +3,7 @@ import { h, fill, ago } from '../util.js';
 import { state, saveTopics, flushTopics, changed, onEvent, toast } from '../state.js';
 import { ASSISTANTS } from '../services.js';
 import { sheet, selected } from '../web.js';
-import { address, addNote, brief, clipping, host, isWeb, latestTopic, linkAt, nameFor, neighbour, newest, passing, searched, split, tidy, whyNot } from './topics.js';
+import { address, addNote, brief, clipping, host, isWeb, latestTopic, linked, linkAt, nameFor, neighbour, newest, noteLines, passing, searched, split, tidy, whyNot } from './topics.js';
 
 const LIVE = 5; // pages kept running at once; the rest load again when they're turned to
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -40,11 +40,11 @@ export function createResearch({ go }) {
     return [
       ...near.map((tab) => {
         const s = sheets.get(tab), q = searched(tab.url), title = tab.title || nameFor(tab.url), site = q ? `${q.name} search` : host(tab.url);
-        return { key: keyOf(tab), title, note: s?.broken ? 'Didn’t open' : site === title ? '' : site, bright: fresh.has(tab), shape: 'page', frame: s?.el, tab };
+        return { key: keyOf(tab), title, note: s?.broken ? 'Didn’t open' : site === title ? '' : site, bright: fresh.has(tab), v: fresh.has(tab) ? 0.8 : 0.5, glow: fresh.has(tab) ? 1.3 : 0.8, shape: 'page', frame: s?.el, tab };
       }),
       !tabs.length && { key: `new:${id}`, title: 'Search', note: 'Find a page to start' },
       far.length > 0 && { key: `more:${id}`, title: `${far.length} more`, note: far.at(-1).title || nameFor(far.at(-1).url), far },
-      { key: `notes:${id}`, title: 'Notes', note: brief(newest(notes)) || 'Nothing saved yet', bright: saved > 0, shape: 'page', frame: pad.el, pad: true },
+      { key: `notes:${id}`, title: 'Notes', note: brief(newest(notes)) || 'Nothing saved yet', bright: saved > 0, v: saved ? 0.8 : notes.trim() ? 0.5 : undefined, glow: saved ? 1.3 : notes.trim() ? 0.8 : undefined, shape: 'page', frame: pad.el, pad: true },
       { key: `ask:${id}`, title: `Ask ${name}`, note: about && about !== name ? brief(about) : '', shape: 'page', frame: helper?.el, ask: true },
       { key: `topics:${id}`, title: 'Topics', note: brief(topic.title), topics: true },
     ].filter(Boolean);
@@ -78,7 +78,6 @@ export function createResearch({ go }) {
         saveTopics();
       },
       onstate: () => { if (top?.tab === tab) dress(); if (s.broken !== s.told) { s.told = s.broken; changed(); } },
-      onclose: () => close(tab),
     });
     sheets.set(tab, s);
     pagesHost.append(s.el);
@@ -86,9 +85,11 @@ export function createResearch({ go }) {
     const old = [...sheets.keys()].filter((t) => t !== tab).sort((a, b) => (seenAt(a) || 0) - (seenAt(b) || 0));
     while (sheets.size > LIVE) drop(old.shift());
   }
-  function openHelper() {
-    const { name, url } = ask();
-    const h1 = sheet({ url, name, partition: 'persist:assistant', why: whyNot, ontitle: (t) => { h1.title = t; changed(); }, onstate: () => { if (top?.ask) dress(); } });
+  function openHelper(question) {
+    const { name, url, ask: answers } = ask();
+    let waiting = !!question; // a question that was asked is left for the assistant with the keyboard on it
+    const h1 = sheet({ url: question ? answers + encodeURIComponent(question) : url, name: question || name, partition: 'persist:assistant', why: whyNot, ontitle: (t) => { h1.title = t; changed(); },
+      onstate: () => { if (!top?.ask) return; dress(); if (waiting && h1.el.classList.contains('ready')) { waiting = false; h1.view.focus(); } } });
     helper = Object.assign(h1, { home: url, title: '' }); // its own address moves on with every chat
     pagesHost.append(h1.el);
   }
@@ -148,6 +149,7 @@ export function createResearch({ go }) {
   }
   function visit(text) {
     if (!text.trim()) return;
+    if (top?.ask) { helper.el.remove(); openHelper(text.trim()); changed(); return; }
     if (!topic) begin();
     const url = address(text, state.settings.searchEngine), cur = top?.tab;
     // An address that never opened is put right in place.
@@ -218,6 +220,7 @@ export function createResearch({ go }) {
     const words = await selected(s.view);
     saving.disabled = false;
     if (mine !== topic) return;
+    if (!words && linked(topic.notes, s.url)) { say('Already in your notes'); return; }
     note(clipping(about, words), saving);
     say(words ? 'Quote saved to notes' : 'Link saved to notes');
   }
@@ -227,7 +230,7 @@ export function createResearch({ go }) {
     saving.textContent = 'Saved'; told.textContent = words;
     saving.classList.add('told');
     clearTimeout(hush);
-    hush = setTimeout(() => { saving.textContent = 'Save'; told.textContent = ''; saving.classList.remove('told'); }, 1700);
+    hush = setTimeout(() => { saving.textContent = KEEP; told.textContent = ''; saving.classList.remove('told'); }, 1700);
   }
   // A spark carries it from the button to the Notes body.
   function spark(from) {
@@ -245,22 +248,56 @@ export function createResearch({ go }) {
   const pad = (() => {
     let timer;
     const name = h('input', { type: 'text', class: 'called', 'aria-label': 'Topic name', spellcheck: 'false', maxlength: '80',
-      onkeydown: (e) => { if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); area.focus(); } else if (e.key === 'Escape') { e.stopPropagation(); name.value = topic.title; name.blur(); } },
+      onkeydown: (e) => { if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); pad.write(); } else if (e.key === 'Escape') { e.stopPropagation(); name.value = topic.title; name.blur(); } },
       onchange: () => rename(topic, name.value) });
-    const area = h('textarea', { 'aria-label': 'Notes', placeholder: 'Write here. It saves as you type.',
-      oninput: () => { if (!topic) return; topic.notes = area.value; clearTimeout(timer); timer = setTimeout(save, 300); link(); }, onkeyup: link, onclick: link });
+    // One plain line for each line of the notes, so what was saved from a page can be set apart as it's written.
+    const area = h('div', { class: 'pad-text scroll', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Notes', 'data-hint': 'Write here. It saves as you type.',
+      oninput: () => { if (!topic) return; topic.notes = text(); clearTimeout(timer); timer = setTimeout(save, 300); set(); link(); }, onkeyup: link,
+      onbeforeinput: (e) => {
+        if (/^format/.test(e.inputType)) e.preventDefault();
+        else if (e.dataTransfer) { e.preventDefault(); document.execCommand('insertText', false, e.dataTransfer.getData('text/plain')); } // only the words
+      },
+      // Among words the arrow keys move through them, not round the galaxy.
+      onkeydown: (e) => { if (/^Arrow/.test(e.key) && topic?.notes.trim()) e.stopPropagation(); },
+      onclick: (e) => { const { url } = e.target.closest('[data-url]')?.dataset || {}; if (url && getSelection().isCollapsed) visit(url); else link(); } });
     const jump = h('button', { class: 'jump', hidden: true, onclick: () => visit(jump.dataset.url) });
     const el = h('div', { class: 'web pad' }, name, area, jump);
     function save() { clearTimeout(timer); timer = 0; keep(); }
+    const read = (at) => {
+      const lines = [];
+      let line = null;
+      const end = () => { if (line !== null) lines.push(line); line = null; };
+      for (const n of at.childNodes) {
+        if (n.nodeName === 'DIV') { end(); lines.push(...read(n)); } else if (n.nodeName === 'BR') { line ??= ''; end(); } else line = (line ?? '') + n.textContent;
+      }
+      end();
+      return lines.length ? lines : [''];
+    };
+    const text = () => read(area).join('\n').replaceAll('\u00a0', ' ');
+    function set() {
+      const rows = [...area.children], what = noteLines(rows.map((r) => r.textContent)), page = (url) => topic.tabs.find((t) => t.url === url);
+      rows.forEach((r, i) => {
+        const { kind, url, tied } = what[i], leads = kind === 'source' || kind === 'address';
+        r.className = kind && `pad-${kind}${tied ? ' tied' : ''}`;
+        for (const [k, v] of Object.entries({ url: leads && url, host: kind === 'address' && host(url), heat: url && page(url) && `star:${keyOf(page(url))}` })) if (v) r.dataset[k] = v; else delete r.dataset[k];
+      });
+      area.classList.toggle('empty', !topic.notes.trim());
+    }
     function link() {
-      const url = area.selectionStart === area.selectionEnd && document.activeElement === area && linkAt(area.value, area.selectionStart);
+      const { anchorNode: at, anchorOffset, isCollapsed } = getSelection(), url = isCollapsed && at?.nodeType === 3 && area.contains(at) && linkAt(at.data, anchorOffset);
       jump.hidden = !url;
       if (url) { jump.dataset.url = url; jump.textContent = `Open ${host(url)}`; }
     }
     return {
       el, area,
-      fill() { if (!topic) return; if (area.value !== topic.notes) area.value = topic.notes; if (document.activeElement !== name) name.value = topic.title; },
-      show() { this.fill(); jump.hidden = true; if (document.activeElement !== area) { area.setSelectionRange(area.value.length, area.value.length); area.scrollTop = area.scrollHeight; } },
+      write() { if (document.activeElement === area) return; area.focus({ preventScroll: true }); getSelection().selectAllChildren(area); getSelection().collapseToEnd(); area.scrollTop = area.scrollHeight; },
+      fill() {
+        if (!topic) return;
+        if (text() !== topic.notes) area.replaceChildren(...topic.notes.split('\n').map((t) => h('div', {}, t || h('br'))));
+        set();
+        if (document.activeElement !== name) name.value = topic.title;
+      },
+      show() { this.fill(); jump.hidden = true; if (document.activeElement !== area) area.scrollTop = area.scrollHeight; },
       late() { if (timer) save(); },
     };
   })();
@@ -276,21 +313,22 @@ export function createResearch({ go }) {
 
   /* ---------- under the page ---------- */
 
+  const KEEP = 'Save to notes';
   const act = (name, title, fn, cls = 'plain') => h('button', { class: cls, title, 'aria-label': title.replace(/ \(.*/, ''), onclick: fn, onmousedown: (e) => e.preventDefault() }, name);
   const current = () => (top?.tab ? sheets.get(top.tab) : top?.ask ? helper : null);
   const back = act('', 'Back (⌘[)', () => current()?.go(-1), 'glyph back');
   const reload = act('', 'Load again (⌘R)', () => current()?.reload(), 'glyph reload');
-  const field = h('input', { type: 'text', 'data-key': 'search', 'aria-label': 'Search or open a page', placeholder: 'Search', autocomplete: 'off', spellcheck: 'false',
+  const field = h('input', { type: 'text', 'data-key': 'search', 'aria-label': 'Search or open a page', placeholder: 'Search the web', autocomplete: 'off', spellcheck: 'false',
     onkeydown: (e) => {
       if (e.isComposing) return;
       if (e.key === 'Enter') { const v = field.value; field.value = ''; field.blur(); visit(v); }
       else if (e.key === 'Escape') { e.stopPropagation(); field.value = ''; field.blur(); }
     },
-    onfocus: () => { field.placeholder = 'Search or address'; }, onblur: () => { field.placeholder = 'Search'; } });
+    onblur: () => { if (field.value === current()?.url) field.value = ''; } });
   // Pressing the address puts it in the box, to read in full, copy or change.
   const site = h('button', { class: 'site', onclick: () => { field.focus(); field.value = current()?.url || ''; field.select(); } });
-  const saving = act('Save', 'Save what you’ve selected, or a link to this page, to the notes (⌘S)', clip, 'main');
-  const jot = act('Note', 'Write a quick note (⌘N)', () => startNote());
+  const saving = act(KEEP, 'Save what you’ve selected, or a link to this page, to the notes (⌘S)', clip, 'main');
+  const jot = act('Write a note', 'Write a note without leaving the page (⌘N)', () => startNote());
   const shut = act('Close', 'Close this page (⌘W)', () => close(top.tab));
   const quick = h('textarea', { rows: '1', 'aria-label': 'Quick note', placeholder: 'Write a note, then press Return',
     onkeydown: (e) => {
@@ -298,8 +336,10 @@ export function createResearch({ go }) {
       else if (e.key === 'Escape') { e.stopPropagation(); stopNote(); }
     } });
   const adding = act('Add', 'Add to the notes', () => addQuick(), 'main');
+  const box = h('div', { class: 'box' }, field, site, reload);
   const el = h('div', { class: 'seek' }, told,
-    h('div', { class: 'seeking' }, back, reload, h('div', { class: 'box' }, field, site), saving, jot, shut),
+    // Where you are and where to next, then what can be done with it.
+    h('div', { class: 'seeking' }, back, box, h('span', { class: 'keeping' }, shut, jot, saving)),
     h('div', { class: 'jotting' }, quick, adding, act('Not now', 'Put the note away and keep what’s written', () => stopNote())));
   function startNote() { if (!top?.tab && !top?.ask) return; el.classList.add('noting'); quick.focus(); }
   function stopNote() { if (!el.classList.contains('noting')) return; el.classList.remove('noting'); quick.blur(); }
@@ -318,7 +358,9 @@ export function createResearch({ go }) {
     back.disabled = !s?.back;
     shut.hidden = !top?.tab;
     saving.disabled = !s || s.broken;
-    if (!hint) site.textContent = s ? host(s.url) : '';
+    box.hidden = !!top?.ask && !ask().ask; // one that can't be handed a question is asked on its own page
+    field.placeholder = top?.ask ? `Ask ${ask().name}` : 'Search the web';
+    if (!hint) site.textContent = top?.tab ? host(s.url) : '';
     site.title = s?.url || '';
   }
   function hintAt(words) {
@@ -330,12 +372,20 @@ export function createResearch({ go }) {
   /* ---------- round middles ---------- */
 
   const start = (() => {
-    const title = h('h2'), says = h('p');
-    const box = h('input', { type: 'text', class: 'ask', 'aria-label': 'Search or open a page', placeholder: 'Search or enter an address', autocomplete: 'off', spellcheck: 'false',
-      onkeydown: (e) => { if (e.isComposing) return; if (e.key === 'Enter') run(); else if (e.key === 'Escape' && box.value) { e.stopPropagation(); box.value = ''; } } });
-    const run = () => { const v = box.value; if (!v.trim()) return box.focus(); box.value = ''; box.blur(); visit(v); };
-    const el = h('div', { class: 'blank start' }, title, box, h('button', { class: 'main', onclick: run }, 'Search'), says);
-    return { el, field: box, set() { title.textContent = topic && !unnamed.has(topic) ? topic.title : 'What are you looking into?'; says.textContent = topic && !unnamed.has(topic) ? 'This topic has no pages yet.' : 'Its pages and your notes stay together.'; } };
+    // The question is the box: what's typed takes its place, at the same size.
+    const title = h('h2');
+    const box = h('textarea', { class: 'quest', rows: '1', 'aria-label': 'Search or open a page', autocomplete: 'off', spellcheck: 'false', oninput: fit,
+      onkeydown: (e) => { if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); run(); } else if (e.key === 'Escape' && box.value) { e.stopPropagation(); box.value = ''; fit(); } } });
+    const press = h('button', { class: 'main', onclick: run }, 'Search'), says = h('p');
+    function run() { const v = box.value; if (!v.trim()) return box.focus(); box.value = ''; fit(); box.blur(); visit(v); }
+    function fit() { const n = box.value.length; box.classList.toggle('long', n > 42); box.classList.toggle('longer', n > 110); press.classList.toggle('ready', !!box.value.trim()); }
+    const el = h('div', { class: 'blank start' }, title, box, says, press);
+    return { el, field: box, set() {
+      const known = topic && !unnamed.has(topic);
+      title.textContent = known ? topic.title : ''; title.hidden = !known;
+      box.placeholder = known ? 'What should it\nstart with?' : 'What are you\nlooking into?';
+      says.textContent = 'Search the web or type an address.';
+    } };
   })();
 
   // Rows in the middle: choosing one opens it, and what else can be done appears with the pointer or the keyboard.
@@ -357,7 +407,7 @@ export function createResearch({ go }) {
       return;
     }
     const at = topicview.querySelector('ul')?.scrollTop || 0;
-    fill(topicview, h('h2', {}, it.far ? 'More pages' : 'Topics'),
+    fill(topicview, h('h2', { class: it.far ? '' : 'told-aloud' }, it.far ? 'More pages' : 'Topics'),
       h('ul', { class: 'scroll' }, list.map((x) => {
         if (it.far) return row(keyOf(x), x.title || nameFor(x.url), host(x.url), () => { seen.set(x, ++clock); go('research', keyOf(x)); }, [['Close', () => close(x), 'shut']]);
         const now = x === topic;
@@ -365,7 +415,7 @@ export function createResearch({ go }) {
           // Return must not also press the row that gets the keyboard next.
           onkeydown: (e) => { if (e.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } else if (e.key === 'Escape') { e.stopPropagation(); e.target.value = x.title; e.target.blur(); } },
           onblur: (e) => { if (naming !== x) return; naming = null; rename(x, e.target.value); draw(it); topicview.querySelector('.open')?.focus({ preventScroll: true }); } }));
-        const what = [count(x.tabs.length, 'page'), now ? 'open now' : since(x.updated)].join(', ');
+        const what = [x.tabs.length ? count(x.tabs.length, 'page') : 'No pages yet', now ? 'open now' : since(x.updated).replace(/^now$/, 'just now')].join(', ');
         return row(x.id, x.title, what, () => go('research', now ? undefined : x.id), state.topics.includes(x) ? [
           ['Rename', () => { naming = x; draw(it); const box = topicview.querySelector('input'); box?.focus(); box?.select(); }, 'rename'],
           ['Delete', () => { asking = x; draw(it); }, 'delete']] : [], now);
@@ -397,7 +447,7 @@ export function createResearch({ go }) {
   // The same few keys work whether the page or Commander has the keyboard; main.js passes them on from the page.
   function press(k) {
     const s = current();
-    if (k === 'l' || k === 't') { if (top?.shape) { stopNote(); field.focus(); if (k === 'l' && s) { field.value = s.url; field.select(); } } else start.field.focus(); }
+    if (k === 'l' || k === 't') { if (top?.shape) { stopNote(); field.focus(); if (k === 'l' && top.tab && s) { field.value = s.url; field.select(); } } else start.field.focus(); }
     else if (k === 'w') { if (top?.tab) close(top.tab); }
     else if (k === 'r') s?.reload();
     else if (k === '[' || k === ']') s?.go(k === '[' ? -1 : 1);
@@ -412,8 +462,8 @@ export function createResearch({ go }) {
     if (!mine() || e.altKey) return;
     if (state.isMac ? e.metaKey : e.ctrlKey) { if (!e.shiftKey && press(e.key.toLowerCase())) e.preventDefault(); return; }
     // Typing goes somewhere useful without clicking first, as it does at home.
-    if (e.metaKey || e.ctrlKey || e.key.length !== 1 || e.key === ' ' || /^(INPUT|TEXTAREA|WEBVIEW)$/.test(document.activeElement?.tagName)) return;
-    if (top?.pad) pad.area.focus(); else if (top?.shape) field.focus(); else if (!top?.topics && !top?.far) start.field.focus();
+    if (e.metaKey || e.ctrlKey || e.key.length !== 1 || e.key === ' ' || /^(INPUT|TEXTAREA|WEBVIEW)$/.test(document.activeElement?.tagName) || document.activeElement === pad.area) return;
+    if (top?.pad) pad.write(); else if (top?.ask && box.hidden) helper.view.focus(); else if (top?.shape) field.focus(); else if (!top?.topics && !top?.far) start.field.focus();
   });
 
   return {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { geometry, project, onArm, along, shore, swing, armRho, ARM, TOP, spot, strand, offset, clampTo, indexAt, wraps } from '../src/renderer/orbit.js';
+import { geometry, project, onArm, along, shore, swing, armRho, ARM, TOP, spot, strand, offset, clampTo, indexAt, wraps, swept } from '../src/renderer/orbit.js';
 
 const TAU = Math.PI * 2;
 const SCREENS = [[1280, 720], [1280, 800], [1440, 900], [1512, 982], [1920, 1080], [2560, 1440], [3440, 1440]];
@@ -113,5 +113,33 @@ test('open apps sit apart along the arm, big enough to hit, off the search and t
         for (const b of places.slice(i + 1)) assert.ok(Math.hypot(a.left - b.left, a.top - b.top) > size + 2.9 * u, `${n} at ${W}: touching`);
       });
     }
+  }
+});
+
+test('around a page the ring is closed, clears its corners and what is under it, and ends at the way home', () => {
+  for (const [w, h] of SCREENS) {
+    const g = geometry(w, h), { page, u } = g, name = `${w}x${h}`;
+    let last = swept(g, 0);
+    near(last.x, g.cx);
+    for (let t = 0.01; t <= 1.001; t += 0.01) {
+      const p = swept(g, t), step = Math.hypot(p.x - last.x, p.y - last.y), other = swept(g, -t);
+      assert.ok(step > 4 * u && step < 24 * u, `${name}: it jumps ${step} at ${t}`);
+      const r = 22 * u, clear = Math.hypot(Math.max(0, p.x - g.cx - page.hw + r), Math.max(0, Math.abs(p.y - page.cy) - page.hh + r)) - r; // a page's corners are round
+      assert.ok(clear > 8 * u, `${name}: it is ${clear / u}u from the page at ${t}`);
+      assert.ok(p.x > g.cx + 290 * u || Math.abs(p.y - page.bar) > 26 * u, `${name}: it touches what is under the page at ${t}`);
+      near(other.x - g.cx, g.cx - p.x); near(other.y, p.y);
+      last = p;
+    }
+    near(last.x, g.cx, 0.1); assert.ok(Math.abs(last.y - g.loop.cy - g.loop.ry) < 3 * u, `${name}: the way home is somewhere else beside a page`);
+    assert.ok(page.bar - 18 * u > page.cy + page.hh && page.room > 140 * u, `${name}: too little room`);
+  }
+});
+
+test('beside a page things keep to its height and slide without jumping', () => {
+  for (const n of [3, 4, 5, 9]) for (const s of [1, -1]) {
+    const g = geometry(1280, 720), many = s < 0 ? Math.floor(n / 2) : Math.ceil(n / 2) - 1;
+    for (let i = 1; i <= many; i++) { const { y, alpha } = spot(g, s * i, n, 1); assert.ok(alpha === 1 && y > g.page.cy - g.page.hh && y + 84 * g.u < g.page.ring.cy + g.page.ring.ry, 'with room for its name above the foot of the ring'); }
+    let last = spot(g, 0, n, 1);
+    for (let o = 0.02; o <= many + 0.5; o += 0.02) { const p = spot(g, s * o, n, 1); assert.ok(Math.hypot(p.x - last.x, p.y - last.y) < 20); last = p; }
   }
 });
