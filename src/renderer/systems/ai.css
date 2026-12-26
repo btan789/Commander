@@ -1,1 +1,30 @@
 /* AI usage */
+.usage { overflow-y: auto; scrollbar-width: none; text-align: center; font-size: calc(var(--u) * 15); color: #c4c4c4; line-height: 1.3; padding-bottom: calc(var(--u) * 12); mask: linear-gradient(#000 calc(100% - var(--u) * 12), transparent); }
+.centre .usage { gap: calc(var(--u) * 8); }
+.usage h2 { color: #fff; }
+.usage > * { flex: none; }
+.usage .total { margin-top: auto; }
+.usage > :last-child { margin-bottom: auto; }
+.usage > .blank { flex: 1; }
+.usage b { font-weight: 680; color: #fff; }
+.usage h3 { font-size: calc(var(--u) * 15); font-weight: 560; color: #b4b4b4; }
+.usage .figure { font-size: calc(var(--u) * 52); font-weight: 720; margin-bottom: calc(var(--u) * 4); }
+.usage .unused { display: block; font-size: calc(var(--u) * 22); padding-bottom: calc(var(--u) * 6); }
+.usage .none { margin: auto 0; font-size: calc(var(--u) * 16.5); }
+.usage .split { display: flex; gap: calc(var(--u) * 3); width: calc(var(--u) * 300); align-self: center; }
+.usage .split span { flex: var(--s) 0 calc(var(--u) * 3); padding: calc(var(--u) * 5) 0; }
+.usage .split span::before { content: ""; display: block; height: calc(var(--u) * 10); background: var(--c); border-radius: calc(var(--u) * 2); transition: transform .28s var(--swell); }
+.usage .split .lit::before { transform: scaleY(1.8); }
+.usage [data-model] { transition: opacity .2s; }
+.usage.picking [data-model]:not(.lit) { opacity: .4; }
+.usage .tools { display: flex; justify-content: center; gap: calc(var(--u) * 30); margin-top: calc(var(--u) * -4); }
+.usage .tools section { max-width: calc(var(--u) * 170); }
+.usage .tools li, .usage .others { display: flex; align-items: baseline; justify-content: center; gap: calc(var(--u) * 7); white-space: nowrap; }
+.usage .tools li span { overflow: hidden; text-overflow: ellipsis; }
+.usage .tools i, .usage .others i { flex: none; width: calc(var(--u) * 9); height: calc(var(--u) * 9); border-radius: 50%; background: var(--c); }
+.usage .projects { text-wrap: balance; padding: 0 calc(var(--u) * 16); }
+.usage .projects > span { white-space: nowrap; }
+.usage .projects span span { display: inline-block; vertical-align: bottom; max-width: calc(var(--u) * 200); overflow: hidden; text-overflow: ellipsis; }
+.usage .limits { display: flex; justify-content: center; gap: calc(var(--u) * 24); }
+.usage .limits i { display: block; width: calc(var(--u) * 140); height: calc(var(--u) * 5); margin: calc(var(--u) * 3) auto; border-radius: calc(var(--u) * 3); background: linear-gradient(#fff, #fff) 0 / calc(var(--s) * 100%) 100% no-repeat #3a3a3a; }
+.usage .limits small { font-size: calc(var(--u) * 14); color: #b4b4b4; white-space: nowrap; }

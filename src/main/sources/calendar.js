@@ -18,7 +18,8 @@ function run(argv) {
   if (status() !== 3) return JSON.stringify({ denied: true });
   const cal = $.NSCalendar.currentCalendar;
   const start = cal.startOfDayForDate($.NSDate.date);
-  const end = start.dateByAddingTimeInterval(86400 * Number(argv[0]));
+  const DAY = 16; // NSCalendarUnitDay: a day is 23 or 25 hours when the clocks change
+  const end = cal.dateByAddingUnitValueToDateOptions(DAY, Number(argv[0]), start, 0);
   const found = store.eventsMatchingPredicate(store.predicateForEventsWithStartDateEndDateCalendars(start, end, $()));
   const str = (v) => { try { return ObjC.unwrap(v) || ''; } catch (e) { return ''; } };
   const out = [];

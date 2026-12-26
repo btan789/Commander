@@ -25,7 +25,10 @@ const events = [
   ['Titanium supplier call', day(1, 10), 0.75, '', [['Tomás Ferreira', 'tomas@northwind.dev']], 'https://zoom.us/j/123456'],
   ['Dentist', day(1, 15, 30), 0.5, 'Odenplan 4', [], ''],
   ['Launch window planning', day(3, 11), 1.5, 'Room 2', [['Priya Raman', 'priya@northwind.dev']], ''],
-].map(([title, start, hrs, location, people, join], i) => ({ id: `e${i}`, title, start, end: start + hrs * HR, allDay: false, location, calendar: 'Work', url: '', join, people: people.map(([name, address]) => ({ name, address })) }));
+  ['Materials conference', day(4, 0), 48, 'Göteborg', [], '', true],
+  ['Talk on heat shields', day(5, 13), 1, 'Hall B', [['Hana Sato', 'hana@fieldnotes.example']], ''],
+  ['Late train home', day(5, 22, 40), 3.5, '', [], ''],
+].map(([title, start, hrs, location, people, join, allDay = false], i) => ({ id: `e${i}`, title, start, end: start + hrs * HR, allDay, location, calendar: 'Work', url: '', join, people: people.map(([name, address]) => ({ name, address })) }));
 
 const app = (name, pid) => ({ name, path: `/Applications/${name}.app`, icon: '', pid });
 let running = [app('Finder', 1), app('Safari', 2), app('Notes', 3), app('Figma', 4), app('Terminal', 5), app('Music', 6)];
@@ -42,12 +45,28 @@ const ai = {
   windows: [{ label: 'Codex, 5 hours', percent: 34, resets: now + 2.2 * HR }, { label: 'Codex, 7 days', percent: 61, resets: now + 74 * HR }],
 };
 
+// What each day went to: Opus and Haiku in Claude Code, then Codex.
+ai.detail = daily.map(({ tokens }, i) => {
+  const codex = [0.3, 0.12, 0, 0, 0.25, 0.52, 0.1][i % 7];
+  const [opus, haiku, gpt] = i === 13 ? ai.models.map((m) => m.tokens) : [0.74 * (1 - codex), 0.26 * (1 - codex), codex].map((x) => Math.round(x * tokens));
+  const used = (list) => list.filter((x) => x.tokens).sort((a, b) => b.tokens - a.tokens);
+  return {
+    tools: used([{ tool: 'Claude Code', tokens: opus + haiku }, { tool: 'Codex', tokens: gpt }]),
+    models: used([opus, haiku, gpt].map((n, k) => ({ ...ai.models[k], tokens: n }))),
+    projects: used([['thermal-model', opus], ['launch-planner', gpt], ['telescope', haiku]].map(([name, n]) => ({ name, tokens: n }))),
+  };
+});
+
 const weather = {
   now: 14, code: 2, high: 17, low: 8, sunrise: 372, sunset: 1158,
   hours: Array.from({ length: 24 }, (_, i) => ({ hour: i, temp: Math.round(12 - 5 * Math.cos(((i - 3) / 24) * Math.PI * 2)), rain: [0, 0, 0, 5, 10, 10, 5, 0, 0, 5, 10, 15, 20, 30, 35, 55, 70, 85, 75, 60, 40, 30, 10, 5][i], code: i > 14 && i < 20 ? 61 : 2 })),
 };
 
 weather.now = weather.hours[new Date(now).getHours()].temp;
+const local = (ts) => { const d = new Date(ts); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-'); };
+weather.week = [[17, 8, 61, null], [15, 7, 2, [30, 9]], [19, 9, 0, [5, 12]], [21, 11, 1, [5, 12]], [16, 10, 63, [90, 11]], [13, 6, 61, [70, 18]], [14, 5, 3, [15, 6]]].map(([high, low, code, wet], i) => ({
+  date: local(day(i, 0)), high, low, code, chance: wet ? Array.from({ length: 24 }, (_, x) => Math.max(0, wet[0] - 12 * Math.abs(x - wet[1]))) : weather.hours.map((x) => x.rain),
+}));
 
 const topics = [
   { id: 't1', title: 'Ablative heat shield materials', notes: 'PICA vs cork phenolic\n\nCork is a third of the cost but chars unevenly above 1,300°.\nAsk Priya about the shoulder region.\n', tabs: [{ url: 'https://en.wikipedia.org/wiki/Atmospheric_entry', title: 'Atmospheric entry' }, { url: 'https://www.google.com/search?q=PICA+vs+cork', title: 'PICA vs cork' }], updated: now - 5 * HR },

@@ -336,6 +336,8 @@ function go(id, key) {
   if (!sys) return;
   // Something to start on, such as a search, rather than something already on the orbit.
   if (key && typeof key === 'object') key = sys.enter?.(key);
+  // Some things live inside a place on the orbit, as an event does in a day.
+  if (key) key = sys.locate?.(key) ?? key;
   const from = here;
   if (from !== sys) { from?.open(null); landed = null; }
   here = sys;

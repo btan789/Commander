@@ -25,7 +25,18 @@ async function findPlace(name) {
 
 const minutes = (iso) => Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
 
+// Times come back in the place's own clock, so the date and hour are read from the text.
 function shape(data) {
+  const { hourly, daily } = data;
+  const all = hourly.time.map((t, i) => ({
+    date: t.slice(0, 10),
+    hour: Number(t.slice(11, 13)),
+    temp: Math.round(hourly.temperature_2m[i]),
+    rain: hourly.precipitation_probability[i] ?? 0,
+    code: hourly.weather_code[i],
+  }));
+  // The chance of rain for each hour of a day.
+  const chance = (date) => all.reduce((out, x) => { if (x.date === date) out[x.hour] = x.rain; return out; }, Array(24).fill(0));
   return {
     now: Math.round(data.current.temperature_2m),
     code: data.current.weather_code,
@@ -33,12 +44,11 @@ function shape(data) {
     low: Math.round(data.daily.temperature_2m_min[0]),
     sunrise: minutes(data.daily.sunrise[0]),
     sunset: minutes(data.daily.sunset[0]),
-    hours: data.hourly.time.map((t, i) => ({
-      hour: i,
-      temp: Math.round(data.hourly.temperature_2m[i]),
-      rain: data.hourly.precipitation_probability[i] ?? 0,
-      code: data.hourly.weather_code[i],
-    })),
+    hours: all.filter((x) => x.date === all[0].date).map(({ date, ...x }) => x),
+    // Day by day, today first.
+    week: (daily.time || []).map((date, i) => ({
+      date, high: Math.round(daily.temperature_2m_max[i]), low: Math.round(daily.temperature_2m_min[i]), code: daily.weather_code?.[i] ?? 0, chance: chance(date),
+    })).filter((_, i) => daily.temperature_2m_max[i] != null),
   };
 }
 
@@ -49,10 +59,10 @@ async function getWeather({ place, units }) {
     longitude: place.lon,
     current: 'temperature_2m,weather_code',
     hourly: 'temperature_2m,precipitation_probability,weather_code',
-    daily: 'temperature_2m_max,temperature_2m_min,sunrise,sunset',
+    daily: 'temperature_2m_max,temperature_2m_min,sunrise,sunset,weather_code',
     temperature_unit: units,
     timezone: 'auto',
-    forecast_days: '1',
+    forecast_days: '7',
   });
   return shape(await getJson(`https://api.open-meteo.com/v1/forecast?${q}`));
 }

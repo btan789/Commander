@@ -79,7 +79,7 @@ export function createCommand({ go, onQuery = () => {}, onDone = () => {} }) {
     list.replaceChildren(...results.map((r, i) => h('li', {
       id: `${id}-${i}`, role: 'option', 'aria-selected': String(i === at),
       onpointermove: () => { if (at !== i) { at = i; mark(); } },
-      onclick: () => go(i),
+      onclick: () => choose(i),
     }, r.icon ? h('img', { src: r.icon, alt: '' }) : null, h('span', { class: 'what' }, h('b', {}, r.title), r.note ? h('small', {}, r.note) : null), h('span', { class: 'kind' }, r.kind))));
     mark();
   }
@@ -89,7 +89,7 @@ export function createCommand({ go, onQuery = () => {}, onDone = () => {} }) {
     results.length ? input.setAttribute('aria-activedescendant', `${id}-${at}`) : input.removeAttribute('aria-activedescendant');
   }
 
-  function go(i) {
+  function choose(i) {
     const r = results[i];
     if (!r) return;
     clear();
@@ -104,7 +104,7 @@ export function createCommand({ go, onQuery = () => {}, onDone = () => {} }) {
       e.preventDefault();
       at = (at + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length;
       mark();
-    } else if (e.key === 'Enter') { e.preventDefault(); go(at); }
+    } else if (e.key === 'Enter') { e.preventDefault(); choose(at); }
     else if (e.key === 'Escape' && input.value) { e.stopPropagation(); clear(); }
   }
 
