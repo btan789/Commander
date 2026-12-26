@@ -366,7 +366,7 @@ function leanTo(v) {
 addEventListener('wheel', (e) => {
   if (e.ctrlKey || overlay.className || e.target.closest?.('#controls')) return;
   // Inside the middle, scrolling reads; anywhere else, it turns.
-  const box = here && e.target.closest?.('.letter, .thread, textarea, .scroll');
+  const box = here && e.target.closest?.('textarea, .scroll');
   if (box && box.scrollHeight > box.clientHeight + 1) return;
   if (e.target.closest?.('.results')) return;
   e.preventDefault();

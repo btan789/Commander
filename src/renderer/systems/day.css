@@ -1,26 +1,31 @@
 /* Day */
-.dayview > header span { white-space: nowrap; }
-.dayview > header p, .centre .dayview .none .related { color: #c4c4c4; text-wrap: balance; }
+.centre .dayview { height: calc(100% + var(--u) * 16); }
+.dayview > header p { color: #c4c4c4; text-wrap: balance; }
+.dayview > header p b { font-weight: 640; color: #fff; }
 /* The day's name steps back: what's on is what's read. It never moves; the list hangs a little below it. */
 .centre .dayview > header h2 { font-size: calc(var(--u) * 25); font-weight: 560; font-stretch: 106%; }
 .dayview .agenda::before { content: ""; flex: 1 0 0; }
 .dayview .agenda::after { content: ""; flex: 2.4 0 0; }
 /* Padding matches the fade, so only what runs past an end is faded. */
-.dayview .agenda { position: relative; flex: 1; min-height: 0; margin: 0 calc(var(--u) * -32); overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; padding: calc(var(--u) * 10) calc(var(--u) * 6) calc(var(--u) * 16); mask: linear-gradient(transparent, #000 calc(var(--u) * 10), #000 calc(100% - var(--u) * 16), transparent); }
+.dayview .agenda { position: relative; flex: 1; min-height: 0; margin: 0 calc(var(--u) * -32); overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; padding: calc(var(--u) * 10) calc(var(--u) * 6) calc(var(--u) * 26); mask: linear-gradient(transparent, #000 calc(var(--u) * 10), #000 calc(100% - var(--u) * 28), transparent); }
 .dayview .ev { flex: none; display: grid; grid-template-columns: calc(var(--u) * 84) 1fr; column-gap: calc(var(--u) * 14); align-items: start; padding: calc(var(--u) * 6) calc(var(--u) * 10) calc(var(--u) * 7); border-radius: calc(var(--u) * 16); line-height: 1.3; }
 .dayview .ev b { display: block; font-size: calc(var(--u) * 17); font-weight: 680; }
 .dayview .ev small { display: block; font-size: calc(var(--u) * 14.5); color: #b4b4b4; }
-/* What's on now, or next, is set large. */
-.dayview .ev.lead .about > b { font-size: calc(var(--u) * 35); font-weight: 640; font-stretch: 112%; letter-spacing: -.02em; line-height: 1.04; margin-bottom: calc(var(--u) * 5); }
+/* What's on now, or next, is set as large as it is at home, under the same words for how long until then. */
+.dayview .ev.lead .about > b { font-size: calc(var(--u) * 39); font-weight: 640; font-stretch: 112%; letter-spacing: -.02em; line-height: 1.04; padding-bottom: .13em; text-wrap: balance; }
 .dayview .ev.lead.long .about > b { font-size: calc(var(--u) * 25); letter-spacing: -.01em; line-height: 1.1; padding-top: calc(var(--u) * 5); }
-.dayview .ev.lead .when b { line-height: calc(var(--u) * 40); }
+.dayview .ev.lead .when b { line-height: calc(var(--u) * 42); }
+.dayview .ev.lead:has(.wait) .when { padding-top: calc(var(--u) * 21); }
+.dayview .ev .wait { display: block; font-size: calc(var(--u) * 17); font-weight: 560; line-height: calc(var(--u) * 21); }
 .dayview .ev .when { text-align: right; white-space: nowrap; }
 .dayview .ev .when b { font-weight: 560; font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 22.1); }
 .dayview .ev .about b, .dayview .ev .about small:not(.related) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .dayview .ev .about small:not(.related) { -webkit-line-clamp: 2; }
-.centre .dayview .ev .related button { display: block; max-width: 100%; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dayview .ev.brief:not(.lead) .about :is(b, small) { -webkit-line-clamp: 1; }
+.dayview .ev .related { display: flex; flex-wrap: wrap; column-gap: calc(var(--u) * 16); padding-top: calc(var(--u) * 2); }
+.dayview .ev .related button { max-width: 100%; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dayview .ev.live .when b { color: #fff; font-weight: 720; }
-.dayview .ev.past, .dayview .ev.past small, .dayview .ev.past .related, .dayview .ev.past .related button { color: #8c8c8c; }
+.dayview .ev.past, .dayview .ev.past small { color: #8c8c8c; }
 .dayview .ev.past b { font-weight: 560; }
 .dayview .ev .main, .dayview .ev .join { margin-top: calc(var(--u) * 6); font-size: calc(var(--u) * 15); padding: calc(var(--u) * 5) calc(var(--u) * 16); }
 .dayview .join { font-weight: 640; border-radius: calc(var(--u) * 21); box-shadow: inset 0 0 0 calc(var(--u) * 1.5) #7a7a7a; transition: background .2s, box-shadow .2s, transform .28s var(--swell); }
@@ -33,3 +38,9 @@
 .dayview .agenda .none b { font-size: calc(var(--u) * 22); font-weight: 680; color: #fff; }
 .dayview .agenda .none p { text-wrap: balance; }
 .dayview .agenda .none .main { margin-top: calc(var(--u) * 8); font-size: calc(var(--u) * 16); }
+/* Time that's free is set as the time is, light and wide. */
+.dayview .agenda .free { gap: calc(var(--u) * 10); padding-block: calc(var(--u) * 16); }
+.dayview .agenda .free > b { font-size: calc(var(--u) * 52); font-weight: 280; font-stretch: 118%; letter-spacing: -.035em; line-height: 1.05; }
+.dayview .agenda .free button { max-width: 100%; color: #b4b4b4; text-align: center; text-wrap: balance; text-decoration: underline transparent calc(var(--u) * 1.5); text-underline-offset: .2em; transition: color .2s; }
+.dayview .agenda .free button b { font-size: inherit; font-weight: 640; }
+.dayview .agenda .free button:hover { color: #fff; text-decoration-color: rgb(255 255 255 / .8); }
