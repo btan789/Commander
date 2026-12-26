@@ -9,6 +9,7 @@ const DEFAULTS = {
   messages: false,
   calendar: false,
   services: [], // ids from renderer/services.js
+  appGroups: {}, // apps the person moved: app identifier -> group, from renderer/systems/app-groups.js
   searchEngine: 'google',
   assistant: 'claude',
   hotkey: 'Alt+Space',

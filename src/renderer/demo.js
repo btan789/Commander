@@ -30,9 +30,18 @@ const events = [
   ['Late train home', day(5, 22, 40), 3.5, '', [], ''],
 ].map(([title, start, hrs, location, people, join, allDay = false], i) => ({ id: `e${i}`, title, start, end: start + hrs * HR, allDay, location, calendar: 'Work', url: '', join, people: people.map(([name, address]) => ({ name, address })) }));
 
-const app = (name, pid) => ({ name, path: `/Applications/${name}.app`, icon: '', pid });
-let running = [app('Finder', 1), app('Safari', 2), app('Notes', 3), app('Figma', 4), app('Terminal', 5), app('Music', 6)];
-const installed = ['Calculator', 'Calendar', 'Figma', 'Finder', 'Maps', 'Music', 'Notes', 'Photos', 'Podcasts', 'Preview', 'Reminders', 'Safari', 'System Settings', 'Terminal', 'Voice Memos', 'Xcode'].map((n) => app(n));
+// Apple's own apps are known by identifier; the rest say what they are.
+const installed = [
+  ...['Finder finder', 'Safari Safari', 'Notes Notes', 'Calendar iCal', 'Mail mail', 'Reminders reminders', 'Pages iWork.Pages', 'Numbers iWork.Numbers', 'Keynote iWork.Keynote', 'Preview Preview',
+    'Messages MobileSMS', 'FaceTime FaceTime', 'Photos Photos', 'GarageBand garageband10', 'iMovie iMovieApp', 'Music Music', 'Podcasts podcasts', 'TV TV', 'Chess Chess',
+    'Books iBooksX', 'Dictionary Dictionary', 'News news', 'Maps Maps', 'Weather weather', 'Home Home', 'Clock clock', 'Xcode dt.Xcode', 'App Store AppStore', 'Calculator calculator',
+    'Font Book FontBook', 'Image Capture Image_Capture', 'Passwords Passwords', 'Shortcuts shortcuts', 'System Settings systempreferences', 'Terminal Terminal', 'Time Machine backup.launcher', 'Voice Memos VoiceMemos',
+  ].map((s) => [s.slice(0, s.lastIndexOf(' ')), `com.apple.${s.slice(s.lastIndexOf(' ') + 1)}`, '']),
+  ...['Activity Monitor', 'Audio MIDI Setup', 'ColorSync Utility', 'Console', 'Digital Colour Meter', 'Disk Utility', 'Screenshot', 'System Information'].map((n) => [n, `com.apple.${n.replaceAll(' ', '')}`, 'utilities']),
+  ...Object.entries({ Slack: 'business', Zoom: 'business', Signal: 'social-networking', WhatsApp: 'social-networking', Figma: 'graphics-design', Blender: 'graphics-design', 'Affinity Designer 2': 'graphics-design',
+    Stellarium: 'education', 'Visual Studio Code': 'developer-tools', Docker: 'developer-tools', TablePlus: 'developer-tools', OrbitView: '', 'Telescope Control Panel': '' }).map(([n, c]) => [n, `example.${n.replaceAll(' ', '')}`, c]),
+].map(([name, id, category]) => ({ name, id, category: category && `public.app-category.${category}`, path: `/Applications/${name}.app`, icon: '' }));
+let running = ['Finder', 'Safari', 'Notes', 'Figma', 'Terminal', 'Music'].map((n, i) => ({ ...installed.find((a) => a.name === n), pid: i + 1 }));
 
 const daily = [310, 540, 120, 0, 880, 1240, 960, 430, 210, 720, 1510, 1080, 640, 1184].map((k, i) => ({ ts: day(i - 13, 0), tokens: k * 1000 }));
 const ai = {
@@ -73,7 +82,7 @@ const topics = [
   { id: 't2', title: 'Restoring an old telescope', notes: 'Mirror can be re-silvered at home.\n', tabs: [{ url: 'https://en.wikipedia.org/wiki/Newtonian_telescope', title: 'Newtonian telescope' }], updated: now - 50 * HR },
 ];
 
-const settings = { setupDone: true, place: { name: 'Stockholm', region: 'Sweden', lat: 59.3, lon: 18.1 }, units: 'celsius', mail: true, messages: true, calendar: true, services: ['slack', 'teams'], searchEngine: 'google', assistant: 'claude', hotkey: 'Alt+Space', takeover: false, openAtLogin: false };
+const settings = { setupDone: true, place: { name: 'Stockholm', region: 'Sweden', lat: 59.3, lon: 18.1 }, units: 'celsius', mail: true, messages: true, calendar: true, services: ['slack', 'teams'], searchEngine: 'google', assistant: 'claude', hotkey: 'Alt+Space', takeover: false, openAtLogin: false, appGroups: {} };
 const system = { battery: { percent: 82, charging: false }, volume: { level: 40, muted: false }, wifi: true, dark: true };
 
 export function demoBridge() {

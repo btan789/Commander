@@ -59,7 +59,7 @@ app.whenReady().then(async () => {
     const mac = require('../src/main/sources/mac');
     const takeover = require('../src/main/takeover');
     await step('lists open apps', async () => must(await mac.runningApps(), 'none').map((a) => `${a.name}${a.icon ? '' : ' (no icon)'}`));
-    await step('lists installed apps', async () => { const a = await mac.installedApps(); must(a.length > 20, 'too few'); return { apps: a.length, withIcons: a.filter((x) => x.icon).length }; });
+    await step('lists installed apps', async () => { const a = await mac.installedApps(); must(a.length > 20, 'too few'); must(a.filter((x) => x.id).length > 20, 'no identifiers read'); return { apps: a.length, withIcons: a.filter((x) => x.icon).length, withCategory: a.filter((x) => x.category).length }; });
     await step('opens and quits an app', async () => {
       await mac.openApp('/System/Applications/Calculator.app'); 
       const c = await until(async () => (await mac.runningApps()).find((a) => a.name === 'Calculator'), 'did not open');

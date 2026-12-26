@@ -18,15 +18,62 @@ async function icon(appPath) {
   return icons.get(appPath);
 }
 
-async function installedApps() {
+// Apps in a folder, and in the folders inside it, where Adobe and others keep theirs.
+function findApps(dirs) {
   const found = new Map();
-  for (const dir of APP_DIRS) {
-    let names = [];
-    try { names = fs.readdirSync(dir); } catch { continue; }
-    for (const n of names) if (n.endsWith('.app') && !n.startsWith('.')) found.set(n, path.join(dir, n));
+  const look = (dir, inside) => {
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.name.startsWith('.') || /^uninstall /i.test(e.name)) continue;
+      if (!e.name.endsWith('.app')) { if (!inside && e.isDirectory()) look(p, true); }
+      else if (!inside || !found.has(e.name)) found.set(e.name, p);
+    }
+  };
+  for (const dir of dirs) look(dir, false);
+  return found;
+}
+
+// All the Info.plist files in one go: they come in two formats, and the Mac reads both.
+const ABOUT = `
+ObjC.import('Foundation');
+function run(argv) {
+  return JSON.stringify(argv.map((p) => {
+    const d = $.NSDictionary.dictionaryWithContentsOfFile(p + '/Contents/Info.plist');
+    const read = (k) => { try { return ObjC.unwrap(d.objectForKey(k)); } catch (e) { return null; } };
+    return [read('CFBundleIdentifier'), read('LSApplicationCategoryType')];
+  }));
+}`;
+const parseAbout = (row) => {
+  const [id, category] = (Array.isArray(row) ? row : []).map((v) => (typeof v === 'string' ? v.trim() : ''));
+  return { id: id || '', category: /^public\.app-category\.[\w-]+$/.test(category) ? category : '' };
+};
+
+const about = new Map(); // app path -> { at, id, category }, read again only when the app changes
+async function details(paths, read = (list) => jxa(ABOUT, list)) {
+  const at = await Promise.all(paths.map((p) => fs.promises.stat(path.join(p, 'Contents/Info.plist')).then((s) => s.mtimeMs, () => 0)));
+  const stale = paths.map((p, i) => [p, at[i]]).filter(([p, t]) => about.get(p)?.at !== t);
+  if (stale.length) {
+    // If this fails the apps are still listed, just not sorted, and it's tried again next time.
+    const rows = await read(stale.map(([p]) => p)).catch(() => []);
+    stale.forEach(([p, t], i) => { if (rows[i]) about.set(p, { at: t, ...parseAbout(rows[i]) }); });
   }
+  return paths.map((p) => { const { id = '', category = '' } = about.get(p) || {}; return { id, category }; });
+}
+
+// Safari is listed in one place and runs from another, so apps are matched by where they really are.
+const real = (p) => fs.promises.realpath(p).catch(() => p);
+let listed = new Map(); // real path -> the path it's listed under
+
+async function installedApps() {
+  const found = findApps(APP_DIRS);
   found.set('Finder.app', '/System/Library/CoreServices/Finder.app');
-  const list = await Promise.all([...found].map(async ([n, p]) => ({ name: n.slice(0, -4), path: p, icon: await icon(p) })));
+  found.delete('Commander.app');
+  const paths = [...found.values()];
+  listed = new Map(await Promise.all(paths.map(async (p) => [await real(p), p])));
+  const more = await details(paths);
+  const list = await Promise.all([...found].map(async ([n, p], i) => ({ name: n.slice(0, -4), path: p, ...more[i], icon: await icon(p) })));
   return list.sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -44,12 +91,14 @@ function run() {
 
 async function runningApps() {
   const list = (await jxa(RUNNING)).filter((a) => a.path && a.pid !== process.pid && a.name !== 'Commander' && a.name !== 'Electron');
-  return Promise.all(list.map(async (a) => ({ ...a, icon: await icon(a.path) })));
+  const paths = await Promise.all(list.map(async (a) => listed.get(await real(a.path)) || a.path));
+  const more = await details(paths);
+  return Promise.all(list.map(async (a, i) => ({ ...a, path: paths[i], ...more[i], icon: await icon(paths[i]) })));
 }
 
 async function openApp(p) {
-  if (typeof p !== 'string' || !p.endsWith('.app') || !path.isAbsolute(p)) throw new Error('That isn’t an app.');
-  await run('/usr/bin/open', ['-a', p]);
+  if (typeof p !== 'string' || !p.endsWith('.app') || !path.isAbsolute(p) || path.normalize(p) !== p) throw new Error('That isn’t an app.');
+  await run('/usr/bin/open', ['-a', p]).catch(() => { throw new Error(`${path.basename(p, '.app')} didn’t open.`); });
 }
 
 const QUIT = `
@@ -58,7 +107,10 @@ function run(argv) {
   const a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(argv[0]));
   return JSON.stringify(!!a.terminate);
 }`;
-const quitApp = (pid) => jxa(QUIT, [Number(pid)]);
+async function quitApp(pid) {
+  if (!Number.isInteger(pid) || pid < 2) throw new Error('That app isn’t open.');
+  return jxa(QUIT, [pid]);
+}
 
 async function findFiles(q) {
   if (q.trim().length < 3) return [];
@@ -98,3 +150,4 @@ const screenOff = () => run('/usr/bin/pmset', ['displaysleepnow']);
 const sleep = () => run('/usr/bin/pmset', ['sleepnow']);
 
 module.exports = { installedApps, runningApps, openApp, quitApp, findFiles, systemStatus, setVolume, setWifi, setDark, screenOff, sleep, parseBattery, parseWifiDevice };
+Object.assign(module.exports, { findApps, details, parseAbout });

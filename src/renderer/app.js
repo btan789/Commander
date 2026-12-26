@@ -261,6 +261,9 @@ function placeItems(placed, n) {
     el.style.setProperty('--r', `${s.r}px`);
     if (el.firstChild.textContent !== it.title) el.firstChild.textContent = it.title;
     if (el.lastChild.textContent !== (it.note || '')) el.lastChild.textContent = it.note || '';
+    // An item can put a small element of its own between its title and note.
+    const face = el.childElementCount > 2 ? el.children[1] : null;
+    if (face !== (it.face || null)) { face?.remove(); if (it.face) el.firstChild.after(it.face); }
   }
   for (const [k, el] of stars) if (!seen.has(k)) { el.remove(); stars.delete(k); }
 }

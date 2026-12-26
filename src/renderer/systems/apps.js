@@ -1,6 +1,194 @@
-import { state, act } from '../state.js';
-import { soon } from '../shared.js';
+import { h, fill } from '../util.js';
+import { state, call, act, saveSettings, toast } from '../state.js';
+import { disc } from '../shared.js';
+import { GROUPS, groupApps, groupOf, move, whoIs } from './app-groups.js';
+
+const HOLD = 500; // ms of pressing that asks for more
+const count = (g) => (g.open ? `${g.open} open` : `${g.apps.length} ${g.apps.length === 1 ? 'app' : 'apps'}`);
 
 export function createApps() {
-  return soon('apps', 'Apps', () => ({ note: state.running ? `${state.running.length} open` : '', moons: (state.running || []).slice(0, 7).map((a) => ({ key: `app:${a.path}`, label: a.name, icon: a, run: () => act('openApp', a.path) })) }));
+  const el = h('article', { class: 'reader appset' });
+  // Held-down Enter must not press what comes next, such as Open on a card.
+  el.addEventListener('keydown', (e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); });
+  const shelf = h('ul', { class: 'shelf scroll', onpointerleave: redraw });
+  const tiles = new Map(); // path -> { el, button, app, face }
+  const faces = new Map(); // group -> { el, sig }
+  const opening = new Set(); // paths asked for, not open yet
+  let now = null; // the open group
+  let about = null; // path of the app being moved or quit
+  let quitting = null; // { path, slow }
+  let drawn = '', scrolled = 0, order = [], inside = false;
+  let press; // timer for a long press
+
+  /* ---------- the bodies ---------- */
+
+  // A few of the group's icons, shown on its body.
+  function face(g) {
+    const few = g.apps.slice(0, 3), sig = JSON.stringify(few.map((a) => [a.path, a.name, !!a.icon]));
+    const f = faces.get(g.id) || { el: h('span', { class: 'few', 'aria-hidden': 'true' }) };
+    if (f.sig !== sig) { f.sig = sig; f.el.replaceChildren(...few.map(disc)); faces.set(g.id, f); }
+    return f.el;
+  }
+
+  const items = () => groupApps(state.installed, state.running, state.settings.appGroups).map((g) => ({
+    key: `apps:${g.id}`, title: g.name, note: count(g), bright: g.open > 0, face: face(g), g,
+  }));
+
+  /* ---------- opening and quitting ---------- */
+
+  async function launch(app) {
+    const { path } = app;
+    if (opening.has(path)) return; // a double click opens once
+    if (!app.pid) {
+      opening.add(path);
+      redraw();
+      setTimeout(() => call('refresh', 'running').catch(() => {}), 1500);
+      setTimeout(() => { if (opening.delete(path)) redraw(); }, 10000);
+    }
+    try { await call('openApp', path); } catch (err) { opening.delete(path); redraw(); toast(err.message); }
+  }
+
+  async function quit(app) {
+    const mine = quitting = { path: app.path };
+    redraw();
+    try { await call('quitApp', app.pid); } catch (err) { if (quitting === mine) quitting = null; redraw(); return toast(err.message); }
+    // An app with unsaved work stays open to ask about it.
+    setTimeout(() => { if (quitting === mine) { mine.slow = true; redraw(); } }, 5000);
+  }
+
+  async function put(app, group) {
+    if (groupOf(app, state.settings.appGroups) === group) return;
+    const next = move(state.settings.appGroups, app, group);
+    about = null;
+    await saveSettings({ appGroups: next });
+    if (state.settings.appGroups?.[whoIs(app)] === next[whoIs(app)]) toast(`${app.name} is now in ${GROUPS.find((g) => g.id === group).name}`);
+    if (!el.contains(document.activeElement)) shelf.querySelector('button')?.focus({ preventScroll: true });
+  }
+
+  /* ---------- the middle ---------- */
+
+  function tile(app) {
+    let t = tiles.get(app.path);
+    if (!t) {
+      let from;
+      const letGo = () => clearTimeout(press);
+      t = {};
+      t.button = h('button', { class: 'app', 'data-key': `open:${app.path}`,
+        onclick: () => launch(t.app),
+        oncontextmenu: (e) => { e.preventDefault(); more(t.app); },
+        onpointerdown: (e) => { letGo(); from = e; if (!e.button) press = setTimeout(() => more(t.app), HOLD); },
+        onpointermove: (e) => { if (from && Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) > 8) letGo(); },
+        onpointerup: letGo, onpointerleave: letGo, onpointercancel: letGo,
+      });
+      t.more = h('button', { class: 'more', 'data-key': `more:${app.path}`, onclick: () => more(t.app) });
+      t.el = h('li', {}, t.button, t.more);
+      tiles.set(app.path, t);
+    }
+    if (t.app?.name !== app.name || t.app?.icon !== app.icon) {
+      t.button.replaceChildren(disc(app), h('span', { class: 'pip' }), h('span', { class: 'called' }, app.name));
+      t.button.title = app.name;
+    }
+    t.app = app;
+    t.el.className = app.pid ? 'open' : opening.has(app.path) ? 'opening' : '';
+    t.button.setAttribute('aria-label', app.pid ? `${app.name}, open` : app.name);
+    t.more.setAttribute('aria-label', app.pid ? `Move or quit ${app.name}` : `Move ${app.name}`);
+    t.more.title = app.pid ? 'Move or quit' : 'Move';
+    return t.el;
+  }
+
+  function more(app) {
+    clearTimeout(press); // the tile leaves the page, so it won't hear the release
+    about = app.path;
+    redraw();
+    el.querySelector('.main')?.focus({ preventScroll: true });
+  }
+  function less() {
+    const path = about;
+    about = null;
+    redraw();
+    shelf.querySelector(`[data-key="${CSS.escape(`open:${path}`)}"]`)?.focus({ preventScroll: true });
+  }
+  // The first Escape puts the app back on its shelf; the next one goes home.
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !about || document.querySelector('#overlay.on')) return;
+    e.stopPropagation();
+    less();
+  }, true);
+
+  function redraw() { if (now) draw(now); }
+
+  function centre(it) {
+    if (!it) {
+      now = about = null;
+      const err = state.errors.installed || state.errors.running, waiting = !err && !state.installed;
+      const sig = JSON.stringify([err?.message, waiting]);
+      if (sig !== drawn) fill(el, h('div', { class: 'blank' }, h('h2', {}, waiting ? 'Finding your apps…' : err ? 'Can’t list your apps yet' : 'No apps found'), !waiting && h('p', {}, err?.message || 'Apps you install will appear here.')));
+      drawn = sig;
+      return el;
+    }
+    if (it.key !== now?.key) about = null;
+    now = it;
+    draw(it);
+    return el;
+  }
+
+  function draw({ key, g }) {
+    const app = g.apps.find((a) => a.path === about);
+    if (!app) about = null;
+    for (const a of g.apps) if (a.pid) opening.delete(a.path);
+    if (quitting && !g.apps.some((a) => a.path === quitting.path && a.pid)) quitting = null;
+    // Nothing moves under the pointer, or a click could open the wrong app.
+    const was = key === shelf.dataset.of && shelf.matches(':hover') ? order : [];
+    const place = (a) => (was.indexOf(a.path) + 1 || was.length + 1);
+    const apps = [...g.apps].sort((a, b) => place(a) - place(b));
+    const waiting = !state.installed && !state.errors.installed, short = !state.installed && !!state.errors.installed;
+    const sig = JSON.stringify([key, about, quitting, waiting, short, apps.map((a) => [a.path, a.name, !!a.icon, a.pid, opening.has(a.path)])]);
+    if (sig === drawn) return;
+    drawn = sig;
+    if (shelf.isConnected) scrolled = shelf.scrollTop;
+    if (shelf.dataset.of !== key) scrolled = 0;
+    if (app) {
+      const held = el.contains(document.activeElement);
+      fill(el, card(app, g));
+      if (held && !el.contains(document.activeElement)) el.querySelector('.main').focus({ preventScroll: true });
+      return;
+    }
+    shelf.dataset.of = key;
+    order = apps.map((a) => a.path);
+    shelf.className = `shelf scroll ${g.apps.length > 6 ? 'small' : g.apps.length > 4 ? 'medium' : g.apps.length === 4 ? 'square' : ''}`;
+    const list = apps.map(tile);
+    for (const path of tiles.keys()) if (!g.apps.some((a) => a.path === path)) tiles.delete(path);
+    // Tiles are kept, so what's on the shelf only moves when something really changed.
+    if (list.length !== shelf.children.length || list.some((t, i) => shelf.children[i] !== t)) fill(shelf, list);
+    if (shelf.parentNode !== el || el.childElementCount !== 2) fill(el, h('header', {}), shelf);
+    const say = short ? 'Only open apps are shown for now' : `${g.open ? `${g.open} of ${g.apps.length} open` : count(g)}${waiting ? ', finding the rest…' : ''}`;
+    el.firstChild.replaceChildren(h('h2', {}, g.name), h('p', {}, g.open > 0 && h('span', { class: 'pip' }), say));
+    shelf.scrollTop = scrolled;
+  }
+
+  // One app: open it, quit it, or say where it belongs.
+  function card(app, g) {
+    const busy = quitting?.path === app.path && quitting;
+    return h('div', { class: `card${busy?.slow || app.name.length > 22 ? ' tight' : ''}` },
+      disc(app), h('h2', {}, app.name),
+      busy?.slow && h('p', { role: 'status' }, 'Still open. It may be asking you to save your work.'),
+      h('div', { class: 'does' },
+        h('button', { class: 'main', 'data-key': 'go', onclick: () => launch(app) }, app.pid ? 'Switch to it' : opening.has(app.path) ? 'Opening…' : 'Open'),
+        // The Mac starts Finder again as soon as it quits.
+        app.pid && app.id !== 'com.apple.finder' && h('button', { class: 'pill', 'data-key': 'quit', 'aria-disabled': busy && !busy.slow && 'true', onclick: () => { if (!busy || busy.slow) quit(app); } }, busy && !busy.slow ? 'Quitting…' : 'Quit')),
+      h('p', { id: 'keep-in' }, 'Keep it in'),
+      h('div', { class: 'choose', role: 'group', 'aria-labelledby': 'keep-in' }, GROUPS.map((x) => h('button', { class: 'pill', 'data-key': `in:${x.id}`, 'aria-pressed': String(x.id === g.id), onclick: () => (x.id === g.id ? less() : put(app, x.id)) }, x.name))),
+      h('button', { class: 'plain', 'data-key': 'back', onclick: less }, `Back to ${g.name}`));
+  }
+
+  return {
+    id: 'apps', title: 'Apps', items, centre,
+    open(it) {
+      if (!it) now = about = null;
+      // Apps may have come or gone since the last look. The list is large, so it waits until the way in has finished.
+      else if (!inside) setTimeout(() => call('refresh', 'installed').catch(() => {}), 1000);
+      inside = !!it;
+    },
+    glance: () => ({ note: state.running ? `${state.running.length} open` : '', moons: (state.running || []).slice(0, 7).map((a) => ({ key: `app:${a.path}`, label: a.name, icon: a, run: () => act('openApp', a.path) })) }),
+  };
 }
