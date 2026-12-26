@@ -22,9 +22,7 @@ export function page({ url, name = url, partition, ontitle, onurl, onload, onfai
 }
 
 function standIn(url, name) {
-  let site = '';
-  try { site = new URL(url).hostname.replace(/^www\./, ''); } catch { /* only for show */ }
-  return h('div', { class: 'web stand-in' }, h('article', { class: 'scroll' }, h('small', {}, site), h('h2', {}, name), (samplePages[url] || []).map((t) => h('p', {}, t)), h('p', { class: 'only' }, 'Live web pages open here in the Mac app.')));
+  return h('div', { class: 'web stand-in' }, h('article', { class: 'scroll' }, h('h2', {}, name), (samplePages[url] || []).map((t) => h('p', {}, t)), h('p', { class: 'only' }, 'Live web pages open here in the Mac app.')));
 }
 
 // The text someone has selected in a page. A page that is stuck must not hold things up.
@@ -36,13 +34,13 @@ export async function selected(el) {
 
 // A page with its own quiet way of saying that it's opening, or that it couldn't.
 // The page is never moved once it's in place, because that would load it again.
-export function sheet({ url, name, partition, why, ontitle, onurl, onstate = () => {}, onclose }) {
+export function sheet({ url, name, partition, why, ontitle, onurl, onstate = () => {} }) {
   const site = h('p', { class: 'opening' }, 'Opening…');
   const says = h('p'), title = h('h2');
   const s = { url, broken: false, back: false };
   const behind = h('button', { class: 'plain', onclick: () => s.go(-1) }, 'Go back');
   const failed = h('div', { class: 'failed', role: 'alert', hidden: true }, title, says,
-    h('div', { class: 'choices' }, h('button', { class: 'main', onclick: () => s.reload() }, 'Try again'), behind, onclose && h('button', { class: 'plain', onclick: onclose }, 'Close page')));
+    h('div', { class: 'choices' }, h('button', { class: 'main', onclick: () => s.reload() }, 'Try again'), behind));
   const can = (fn) => { try { return s.view[fn](); } catch { return false; } }; // before a page is ready it can't be asked anything
   const tell = () => { s.back = !!can('canGoBack'); onstate(); };
   s.view = page({

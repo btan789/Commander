@@ -9,46 +9,46 @@ const TILT = 0.74, LEAN = -0.22; // how the disc of the galaxy is held
 
 export function geometry(W, H) {
   const u = Math.min(H / 720, W / 1180), cx = W / 2, cy = H / 2;
-  const page = { cy: H * 0.447, hw: W * 0.3, hh: H * 0.35 };
+  const top = 34 * u, foot = cy + 254 * u; // the way home is at the foot of the ring, whatever is inside it
   return {
     W, H, u, cx, cy,
     home: { R: 238 * u, tilt: TILT, lean: LEAN },
-    // Open: one loop of an arm around whatever is being read, or one sweep of it over a page.
+    // Open: one loop of an arm around whatever is being read, drawn out wider where that is a page.
     loop: { cy: cy - 12 * u, rx: 334 * u, ry: 268 * u, round: 0.88 },
-    page: { ...page, sweep: sweep(W, H, u, page), room: W / 2 - page.hw - 76 * u },
+    page: wider(Math.min(W * 0.3, W / 2 - 256 * u), top, foot, u, W),
     // The controls: always here, whatever is open.
     pod: { cx, cy: H - 32 * u, w: 250 * u, h: 36 * u },
   };
 }
 
-/* ---------- over a page ---------- */
+/* ---------- around a page ---------- */
 
-// The arm comes in over the top, runs down past the side and lets go through the corner of the window. This is
-// the right half, measured from the middle of the page, as points the same distance apart.
+// The same closed ring, only as square as it must be for a page and the line under it to stand inside. This is
+// its right half, from the top round to the foot, as points the same distance apart.
 const HALF = 64;
-function sweep(W, H, u, { cy, hw, hh }) {
-  const a = hw + 40 * u, low = hh * 0.2, b = hh + 34 * u + low, line = [];
-  let n = 6; // as round as it can be and still clear the corner
-  while (((hw + 11 * u) / a) ** n + ((hh + low + 11 * u) / b) ** n > 1) n += 0.5;
-  for (let i = 0; i <= 200; i++) { const t = (i / 200) * (Math.PI / 2); line.push([a * Math.sin(t) ** (2 / n), low - b * Math.cos(t) ** (2 / n)]); }
-  for (let i = 1; i <= 200; i++) { const v = i / 200; line.push([a + v ** 2.4 * (W / 2 + 70 * u - a), low + v * (H - cy + 40 * u - low)]); }
+function wider(hw, top, foot, u, W) {
+  const ring = { cy: (top + foot) / 2, rx: hw + 66 * u, ry: (foot - top) / 2 }, page = { top: top + 34 * u, foot: foot - 74 * u };
+  let n = 2.4;
+  while (((hw + 11 * u) / ring.rx) ** n + ((ring.cy - page.top) / ring.ry) ** n > 1) n += 0.1;
+  const line = Array.from({ length: 401 }, (_, i) => { const a = (i / 400) * Math.PI, c = Math.cos(a); return [ring.rx * Math.sin(a) ** (2 / n) || 0, -ring.ry * Math.sign(c) * Math.abs(c) ** (2 / n)]; });
   const far = [0];
   line.forEach((p, i) => { if (i) far.push(far[i - 1] + Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1])); });
   let k = 0;
-  return Array.from({ length: HALF + 1 }, (_, i) => {
+  ring.line = Array.from({ length: HALF + 1 }, (_, i) => {
     const d = (far.at(-1) * i) / HALF;
     while (k < line.length - 2 && far[k + 1] < d) k++;
     const f = (d - far[k]) / (far[k + 1] - far[k]);
     return { x: mix(line[k][0], line[k + 1][0], f), y: mix(line[k][1], line[k + 1][1], f) };
   });
+  return { hw, cy: (page.top + page.foot) / 2, hh: (page.foot - page.top) / 2, bar: foot - 43 * u, ring, room: W / 2 - ring.rx - 30 * u };
 }
-// t: 0 is the top, 1 the end on the right and -1 the end on the left.
-export function swept({ cx, page }, t) {
-  const at = Math.min(1, Math.abs(t)) * HALF, i = Math.min(HALF - 1, Math.floor(at)), [p, q] = [page.sweep[i], page.sweep[i + 1]];
-  return { x: cx + (Math.sign(t) || 1) * mix(p.x, q.x, at - i), y: page.cy + mix(p.y, q.y, at - i) };
+// t: 0 is the top, 1 the foot reached down the right and -1 the foot reached down the left.
+export function swept({ cx, page: { ring } }, t) {
+  const at = Math.min(1, Math.abs(t)) * HALF, i = Math.min(HALF - 1, Math.floor(at)), [p, q] = [ring.line[i], ring.line[i + 1]];
+  return { x: cx + (Math.sign(t) || 1) * mix(p.x, q.x, at - i), y: ring.cy + mix(p.y, q.y, at - i) };
 }
-// How far along the side of the page something at that height is.
-function level({ page: { sweep: s } }, y) { const i = Math.max(1, s.findIndex((p) => p.y >= y)); return (i - 1 + (y - s[i - 1].y) / (s[i].y - s[i - 1].y)) / HALF; }
+// How far round something at that height is, measured from the middle of the ring.
+function level({ page: { ring: { line: s } } }, y) { const i = Math.max(1, s.findIndex((p) => p.y >= y)); return (i - 1 + (y - s[i - 1].y) / (s[i].y - s[i - 1].y)) / HALF; }
 
 /* ---------- the disc ---------- */
 
@@ -102,8 +102,8 @@ export function spot(g, off, n, q) {
   const { loop, page, cx } = g, a = (k / 4.5) * Math.PI;
   const bend = (v, r) => r * Math.sign(v) * Math.abs(v) ** loop.round;
   const ring = { x: cx + s * bend(Math.sin(a), loop.rx), y: loop.cy - bend(Math.cos(a), loop.ry) };
-  // Over a page they are spread down the whole of each side, however many there are.
-  const o = Math.abs(off), many = side(off, count), down = (v) => level(g, page.hh * (-0.98 + (1.64 * (v - 0.5)) / many));
+  // Around a page they are spread down the straight of each side, however many there are.
+  const o = Math.abs(off), many = side(off, count), down = (v) => level(g, page.ring.ry * (-0.86 + (1.5 * (v - 0.5)) / many));
   const bank = swept(g, s * (o < 1 ? o * down(1) : down(Math.min(o, many + 0.5))));
   // What goes round the bottom dips out of sight.
   const limit = n > SLOTS ? SLOTS / 2 : 9;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addNote, brief, clipping, host, isWeb, latestTopic, linkAt, nameFor, neighbour, newest, noteLines, passing, searched, split, tidy, whyNot } from '../src/renderer/systems/topics.js';
+import { addNote, brief, clipping, host, isWeb, latestTopic, linkAt, linked, nameFor, neighbour, newest, noteLines, passing, searched, split, tidy, whyNot } from '../src/renderer/systems/topics.js';
 
 test('pages get short, plain names', () => {
   assert.equal(tidy('PICA vs cork - Google Search'), 'PICA vs cork');
@@ -63,6 +63,12 @@ test('the Notes circle shows the newest thing', () => {
   assert.equal(newest(addNote('Old', clipping({ url: 'https://example.com', title: 'Example' }, 'a quote'))), '“a quote”');
   assert.equal(newest(addNote('Old', clipping({ url: 'https://example.com', title: 'Example' }, ''))), 'Example');
   assert.equal(newest('https://example.com'), 'https://example.com');
+});
+
+test('a page already in the notes is not saved to them again', () => {
+  const page = { url: 'https://example.com/a', title: 'Example' }, notes = addNote('mine', clipping(page, 'a quote'));
+  assert.ok(linked(notes, page.url));
+  assert.ok(!linked(notes, 'https://example.com/') && !linked('see https://example.com/a for more', page.url) && !linked('', page.url));
 });
 
 test('finds the link on the line the caret is on', () => {

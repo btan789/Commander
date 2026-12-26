@@ -25,8 +25,8 @@ export const ENGINES = {
 };
 
 export const ASSISTANTS = {
-  claude: { name: 'Claude', url: 'https://claude.ai/new' },
-  chatgpt: { name: 'ChatGPT', url: 'https://chatgpt.com/' },
+  claude: { name: 'Claude', url: 'https://claude.ai/new', ask: 'https://claude.ai/new?q=' },
+  chatgpt: { name: 'ChatGPT', url: 'https://chatgpt.com/', ask: 'https://chatgpt.com/?q=' },
   gemini: { name: 'Gemini', url: 'https://gemini.google.com/app' },
 };
 

@@ -90,6 +90,10 @@ export const samplePages = {
     'What reaches the surface is taken by the shield itself. An ablative shield chars, melts and wears away on purpose, and each layer that leaves takes its heat with it.',
     'Reusable craft use tiles that radiate the heat back out instead. They last longer, but they are fragile and have to be checked one by one after every flight.',
   ],
+  'https://www.google.com/search?q=PICA+vs+cork': [
+    'PICA is a light carbon felt soaked in phenolic resin. It takes the most heat for its weight, so it is what capsules coming back from deep space are covered with.',
+    'Cork bound with resin is cheap and easy to shape by hand. It has long covered the parts of rockets and capsules that get warm rather than white hot, though it wears away less evenly.',
+  ],
   'https://en.wikipedia.org/wiki/Newtonian_telescope': [
     'A Newtonian telescope gathers light with a curved mirror at the bottom of an open tube, and a small flat mirror near the top turns that light out to the side, where the eyepiece is.',
     'The mirrors carry a very thin coating of metal that dulls over the years. It can be taken off and laid down again without touching the shape of the glass underneath.',

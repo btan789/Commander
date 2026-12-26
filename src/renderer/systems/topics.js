@@ -38,6 +38,8 @@ export function clipping({ url, title }, selected) {
   const words = (selected || '').replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean).join('\n').slice(0, 20000);
   return `${words ? `“${words}”\n` : ''}${title || host(url)}\n${url}`;
 }
+// Whether a link to the page is in the notes already.
+export const linked = (notes, url) => notes.split('\n').some((l) => l.trim() === url);
 // The newest thing in the notes, short enough for a circle.
 export function newest(notes) {
   const block = notes.trim().split(/\n\s*\n/).at(-1).split('\n').map((l) => l.trim()).filter(Boolean);

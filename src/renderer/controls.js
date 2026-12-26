@@ -179,7 +179,7 @@ export function createControls() {
     } });
   const curve = (cls, d = '') => { const p = document.createElementNS(SVG, 'path'); p.setAttribute('class', cls); if (d) p.setAttribute('d', d); return p; };
   const drawing = (box, ...paths) => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', box); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true'); svg.append(...paths); return svg; };
-  const ground = drawing('0 0 100 100', curve('pod-ground', 'M0 72C2 40 25 0 50 0C75 0 98 40 100 72C100 92 97 100 90 100L10 100C3 100 0 92 0 72Z'));
+  const ground = drawing('0 0 100 100', curve('pod-ground', 'M0 72C3 36 22 0 50 0C78 0 97 36 100 72C100 92 97 100 90 100L10 100C3 100 0 92 0 72Z'));
   const WHOLE = 'M0 1Q.5 -1 1 1', lit = curve('pod-lit'), dust = curve('pod-dust'), grab = curve('pod-grab', WHOLE);
   const tip = h('i', { 'aria-hidden': 'true' });
   const rim = h('div', { class: 'pod-rim' }, drawing('0 0 1 1', curve('pod-track', WHOLE), dust, lit, grab), tip);

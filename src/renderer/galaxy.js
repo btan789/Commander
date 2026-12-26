@@ -35,7 +35,7 @@ function scatter() {
     let t, d;
     for (let i = 1; i < 12; i++) {
       t = (phi / TAU + bell() * 0.03 * i + 9) % 1;
-      d = far ? 590 + 60 * t + bell() * 34 : r() < 0.3 ? -Math.abs(bell()) * 4 : Math.abs(bell()) ** 1.5 * 22;
+      d = far ? 620 - 30 * Math.cos(t * TAU) + bell() * 34 : r() < 0.3 ? -Math.abs(bell()) * 4 : Math.abs(bell()) ** 1.5 * 22;
       if (r() < (((cloud(20 + 6 * Math.cos(t * TAU), 20 + 6 * Math.sin(t * TAU) + d * 0.07) - 0.28) * 3) ** 2 + 0.06)) break;
     }
     out.push(phi, rho, area, r(), t, d, size, light);
@@ -96,8 +96,7 @@ void main() {
       float off = mod(b.x * count - pos + count * .5, count) - count * .5;
       float s = clamp((off / count + .5) * ${ACROSS}., 0., ${ACROSS}. - .001);
       vec4 l = mix(path[int(s)], path[int(s) + 1], fract(s));
-      float out_ = abs(s / ${ACROSS}. * 2. - 1.); // beside a page the arm widens as it lets go
-      q = b.y < 40. ? l.xy + normalize(l.zw + 1e-5) * b.y * u * (1. + 5. * page * out_ * out_ * out_ * out_) : normalize(l.xy + 1e-5) * b.y * u;
+      q = b.y < 40. ? l.xy + normalize(l.zw + 1e-5) * b.y * u : normalize(l.xy + 1e-5) * b.y * u;
       light *= mix(1., smoothstep(0., 6., length(l.zw)), e); // at the very bottom the loop can stand still, and would draw a line
       // Around each thing on the loop its dust gathers; between them it thins out.
       float near = floor(off + pos + .5), away = off + pos - near;

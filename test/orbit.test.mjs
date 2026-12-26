@@ -99,7 +99,7 @@ test('stars around an open area stay in the window, apart, and off the controls 
   }
 });
 
-test('over a page the arm is one unbroken sweep that clears its corners and leaves the window', () => {
+test('around a page the ring is closed, clears its corners and what is under it, and ends at the way home', () => {
   for (const [w, h] of SCREENS) {
     const g = geometry(w, h), { page, u } = g, name = `${w}x${h}`;
     let last = swept(g, 0);
@@ -107,18 +107,21 @@ test('over a page the arm is one unbroken sweep that clears its corners and leav
     for (let t = 0.01; t <= 1.001; t += 0.01) {
       const p = swept(g, t), step = Math.hypot(p.x - last.x, p.y - last.y), other = swept(g, -t);
       assert.ok(step > 4 * u && step < 24 * u, `${name}: it jumps ${step} at ${t}`);
-      assert.ok(p.x > g.cx + page.hw + 8 * u || p.y < page.cy - page.hh - 8 * u, `${name}: it touches the page at ${t}`);
+      const r = 22 * u, clear = Math.hypot(Math.max(0, p.x - g.cx - page.hw + r), Math.max(0, Math.abs(p.y - page.cy) - page.hh + r)) - r; // a page's corners are round
+      assert.ok(clear > 8 * u, `${name}: it is ${clear / u}u from the page at ${t}`);
+      assert.ok(p.x > g.cx + 290 * u || Math.abs(p.y - page.bar) > 26 * u, `${name}: it touches what is under the page at ${t}`);
       near(other.x - g.cx, g.cx - p.x); near(other.y, p.y);
       last = p;
     }
-    assert.ok(last.x > g.W && last.y > g.H, `${name}: it stops inside the window`);
+    near(last.x, g.cx, 0.1); assert.ok(Math.abs(last.y - g.loop.cy - g.loop.ry) < 3 * u, `${name}: the way home is somewhere else beside a page`);
+    assert.ok(page.bar - 18 * u > page.cy + page.hh && page.room > 140 * u, `${name}: too little room`);
   }
 });
 
 test('beside a page things keep to its height and slide without jumping', () => {
   for (const n of [3, 4, 5, 9]) for (const s of [1, -1]) {
     const g = geometry(1280, 720), many = s < 0 ? Math.floor(n / 2) : Math.ceil(n / 2) - 1;
-    for (let i = 1; i <= many; i++) { const { y, alpha } = spot(g, s * i, n, 1); assert.ok(alpha === 1 && y > g.page.cy - g.page.hh && y < g.page.cy + g.page.hh * 0.6); }
+    for (let i = 1; i <= many; i++) { const { y, alpha } = spot(g, s * i, n, 1); assert.ok(alpha === 1 && y > g.page.cy - g.page.hh && y + 84 * g.u < g.page.ring.cy + g.page.ring.ry, 'with room for its name above the foot of the ring'); }
     let last = spot(g, 0, n, 1);
     for (let o = 0.02; o <= many + 0.5; o += 0.02) { const p = spot(g, s * o, n, 1); assert.ok(Math.hypot(p.x - last.x, p.y - last.y) < 20); last = p; }
   }

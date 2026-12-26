@@ -3,7 +3,7 @@ import { h, fill, ago } from '../util.js';
 import { state, saveTopics, flushTopics, changed, onEvent, toast } from '../state.js';
 import { ASSISTANTS } from '../services.js';
 import { sheet, selected } from '../web.js';
-import { address, addNote, brief, clipping, host, isWeb, latestTopic, linkAt, nameFor, neighbour, newest, noteLines, passing, searched, split, tidy, whyNot } from './topics.js';
+import { address, addNote, brief, clipping, host, isWeb, latestTopic, linked, linkAt, nameFor, neighbour, newest, noteLines, passing, searched, split, tidy, whyNot } from './topics.js';
 
 const LIVE = 5; // pages kept running at once; the rest load again when they're turned to
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -78,7 +78,6 @@ export function createResearch({ go }) {
         saveTopics();
       },
       onstate: () => { if (top?.tab === tab) dress(); if (s.broken !== s.told) { s.told = s.broken; changed(); } },
-      onclose: () => close(tab),
     });
     sheets.set(tab, s);
     pagesHost.append(s.el);
@@ -86,9 +85,11 @@ export function createResearch({ go }) {
     const old = [...sheets.keys()].filter((t) => t !== tab).sort((a, b) => (seenAt(a) || 0) - (seenAt(b) || 0));
     while (sheets.size > LIVE) drop(old.shift());
   }
-  function openHelper() {
-    const { name, url } = ask();
-    const h1 = sheet({ url, name, partition: 'persist:assistant', why: whyNot, ontitle: (t) => { h1.title = t; changed(); }, onstate: () => { if (top?.ask) dress(); } });
+  function openHelper(question) {
+    const { name, url, ask: answers } = ask();
+    let waiting = !!question; // a question that was asked is left for the assistant with the keyboard on it
+    const h1 = sheet({ url: question ? answers + encodeURIComponent(question) : url, name: question || name, partition: 'persist:assistant', why: whyNot, ontitle: (t) => { h1.title = t; changed(); },
+      onstate: () => { if (!top?.ask) return; dress(); if (waiting && h1.el.classList.contains('ready')) { waiting = false; h1.view.focus(); } } });
     helper = Object.assign(h1, { home: url, title: '' }); // its own address moves on with every chat
     pagesHost.append(h1.el);
   }
@@ -148,6 +149,7 @@ export function createResearch({ go }) {
   }
   function visit(text) {
     if (!text.trim()) return;
+    if (top?.ask) { helper.el.remove(); openHelper(text.trim()); changed(); return; }
     if (!topic) begin();
     const url = address(text, state.settings.searchEngine), cur = top?.tab;
     // An address that never opened is put right in place.
@@ -218,6 +220,7 @@ export function createResearch({ go }) {
     const words = await selected(s.view);
     saving.disabled = false;
     if (mine !== topic) return;
+    if (!words && linked(topic.notes, s.url)) { say('Already in your notes'); return; }
     note(clipping(about, words), saving);
     say(words ? 'Quote saved to notes' : 'Link saved to notes');
   }
@@ -227,7 +230,7 @@ export function createResearch({ go }) {
     saving.textContent = 'Saved'; told.textContent = words;
     saving.classList.add('told');
     clearTimeout(hush);
-    hush = setTimeout(() => { saving.textContent = 'Save'; told.textContent = ''; saving.classList.remove('told'); }, 1700);
+    hush = setTimeout(() => { saving.textContent = KEEP; told.textContent = ''; saving.classList.remove('told'); }, 1700);
   }
   // A spark carries it from the button to the Notes body.
   function spark(from) {
@@ -310,6 +313,7 @@ export function createResearch({ go }) {
 
   /* ---------- under the page ---------- */
 
+  const KEEP = 'Save to notes';
   const act = (name, title, fn, cls = 'plain') => h('button', { class: cls, title, 'aria-label': title.replace(/ \(.*/, ''), onclick: fn, onmousedown: (e) => e.preventDefault() }, name);
   const current = () => (top?.tab ? sheets.get(top.tab) : top?.ask ? helper : null);
   const back = act('', 'Back (⌘[)', () => current()?.go(-1), 'glyph back');
@@ -323,18 +327,19 @@ export function createResearch({ go }) {
     onblur: () => { if (field.value === current()?.url) field.value = ''; } });
   // Pressing the address puts it in the box, to read in full, copy or change.
   const site = h('button', { class: 'site', onclick: () => { field.focus(); field.value = current()?.url || ''; field.select(); } });
-  const saving = act('Save', 'Save what you’ve selected, or a link to this page, to the notes (⌘S)', clip, 'main');
-  const jot = act('Note', 'Write a quick note (⌘N)', () => startNote());
-  const shut = act('', 'Close this page (⌘W)', () => close(top.tab), 'glyph shut');
+  const saving = act(KEEP, 'Save what you’ve selected, or a link to this page, to the notes (⌘S)', clip, 'main');
+  const jot = act('Write a note', 'Write a note without leaving the page (⌘N)', () => startNote());
+  const shut = act('Close', 'Close this page (⌘W)', () => close(top.tab));
   const quick = h('textarea', { rows: '1', 'aria-label': 'Quick note', placeholder: 'Write a note, then press Return',
     onkeydown: (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); addQuick(); }
       else if (e.key === 'Escape') { e.stopPropagation(); stopNote(); }
     } });
   const adding = act('Add', 'Add to the notes', () => addQuick(), 'main');
+  const box = h('div', { class: 'box' }, field, site, reload);
   const el = h('div', { class: 'seek' }, told,
-    // Where you are to the left of the way home, what you can keep to the right.
-    h('div', { class: 'seeking' }, back, h('div', { class: 'box' }, field, site, reload, shut), h('span', { class: 'keeping' }, jot, saving)),
+    // Where you are and where to next, then what can be done with it.
+    h('div', { class: 'seeking' }, back, box, h('span', { class: 'keeping' }, shut, jot, saving)),
     h('div', { class: 'jotting' }, quick, adding, act('Not now', 'Put the note away and keep what’s written', () => stopNote())));
   function startNote() { if (!top?.tab && !top?.ask) return; el.classList.add('noting'); quick.focus(); }
   function stopNote() { if (!el.classList.contains('noting')) return; el.classList.remove('noting'); quick.blur(); }
@@ -353,7 +358,9 @@ export function createResearch({ go }) {
     back.disabled = !s?.back;
     shut.hidden = !top?.tab;
     saving.disabled = !s || s.broken;
-    if (!hint) site.textContent = s ? host(s.url) : '';
+    box.hidden = !!top?.ask && !ask().ask; // one that can't be handed a question is asked on its own page
+    field.placeholder = top?.ask ? `Ask ${ask().name}` : 'Search the web';
+    if (!hint) site.textContent = top?.tab ? host(s.url) : '';
     site.title = s?.url || '';
   }
   function hintAt(words) {
@@ -440,7 +447,7 @@ export function createResearch({ go }) {
   // The same few keys work whether the page or Commander has the keyboard; main.js passes them on from the page.
   function press(k) {
     const s = current();
-    if (k === 'l' || k === 't') { if (top?.shape) { stopNote(); field.focus(); if (k === 'l' && s) { field.value = s.url; field.select(); } } else start.field.focus(); }
+    if (k === 'l' || k === 't') { if (top?.shape) { stopNote(); field.focus(); if (k === 'l' && top.tab && s) { field.value = s.url; field.select(); } } else start.field.focus(); }
     else if (k === 'w') { if (top?.tab) close(top.tab); }
     else if (k === 'r') s?.reload();
     else if (k === '[' || k === ']') s?.go(k === '[' ? -1 : 1);
@@ -456,7 +463,7 @@ export function createResearch({ go }) {
     if (state.isMac ? e.metaKey : e.ctrlKey) { if (!e.shiftKey && press(e.key.toLowerCase())) e.preventDefault(); return; }
     // Typing goes somewhere useful without clicking first, as it does at home.
     if (e.metaKey || e.ctrlKey || e.key.length !== 1 || e.key === ' ' || /^(INPUT|TEXTAREA|WEBVIEW)$/.test(document.activeElement?.tagName) || document.activeElement === pad.area) return;
-    if (top?.pad) pad.write(); else if (top?.shape) field.focus(); else if (!top?.topics && !top?.far) start.field.focus();
+    if (top?.pad) pad.write(); else if (top?.ask && box.hidden) helper.view.focus(); else if (top?.shape) field.focus(); else if (!top?.topics && !top?.far) start.field.focus();
   });
 
   return {

@@ -260,17 +260,16 @@ function land() {
   if (!running.size) draw();
 }
 function shape() {
-  const { cx, loop, page, pod, u } = g;
+  const { cx, loop, page, u } = g;
   innerEl.style.setProperty('--u', `${u}px`);
   Object.assign(centre.style, { left: `${cx - 220 * u}px`, top: `${loop.cy - 214 * u}px`, width: `${440 * u}px`, height: `${424 * u}px` });
-  Object.assign(pages.style, { left: `${cx - page.hw}px`, top: `${page.cy - page.hh}px`, width: `${page.hw * 2}px`, height: `${page.hh * 2}px` });
-  // The time and the way home are always in the middle, below what's open; a page's own bar runs either side of them.
-  const paged = innerEl.classList.contains('paged'), across = where.offsetWidth + homeBtn.offsetWidth + 10 * u, wide = bar.firstChild && paged ? page.hw * 2 : across;
-  const line = paged ? (page.cy + page.hh + pod.cy - pod.h / 2) / 2 : loop.cy + loop.ry - 2 * u;
+  Object.assign(pages.style, { left: `${cx - page.hw}px`, top: `${page.cy - page.hh}px`, width: `${page.hw * 2}px`, height: `${page.hh * 2 + (bar.firstChild ? 0 : 38 * u)}px` }); // nothing under it, so it has that room too
+  // The time and the way home are always at the foot of the ring; a page's own bar is above them, inside it.
+  const across = where.offsetWidth + homeBtn.offsetWidth + 10 * u, line = loop.cy + loop.ry - 2 * u, wide = 580 * u;
   Object.assign(where.style, { left: `${cx - across / 2 + where.offsetWidth}px`, top: `${line}px` });
   Object.assign(homeBtn.style, { left: `${cx + across / 2 - homeBtn.offsetWidth}px`, top: `${line}px` });
-  Object.assign(bar.style, { left: `${cx - wide / 2}px`, top: `${line}px`, width: `${wide}px` });
-  Object.assign(wayBox, { x: cx - wide / 2, y: line - 16 * u, w: wide, h: 32 * u });
+  Object.assign(bar.style, { left: `${cx - wide / 2}px`, top: `${page.bar}px`, width: `${wide}px` });
+  Object.assign(wayBox, { x: cx - across / 2, y: line - 16 * u, w: across, h: 32 * u });
 }
 
 function spinTo(key) {
