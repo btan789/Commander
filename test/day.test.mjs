@@ -47,10 +47,10 @@ test('day: something past midnight says when it ends, and is only live today', (
 test('day: now keeps clear of what is around it, and in order', () => {
   assert.equal(clear(0.5, []), 0.5);
   assert.equal(clear(0.5, [0.2, 0.8]), 0.5);
-  assert.equal(clear(0.5, [0.51]), 0.51 - 0.04);
-  assert.equal(clear(0.5, [0.49]), 0.49 + 0.04);
-  const between = clear(0.5, [0.49, 0.54]); // no room for both: halfway
-  assert.ok(between > 0.49 && between < 0.54);
+  assert.equal(clear(0.5, [0.51]), 0.51 - 0.02);
+  assert.equal(clear(0.5, [0.49]), 0.49 + 0.02);
+  const between = clear(0.5, [0.49, 0.52]); // no room for both: halfway
+  assert.ok(between > 0.49 && between < 0.52);
 });
 
 test('day: where and who, in a few words', () => {
@@ -129,6 +129,15 @@ test('home: what is counted is what there is a star for, and only what is still 
     assert.equal(g.line, '3 left today');
     assert.deepEqual(g.stars.map((s) => s.key), ['on', 'now', 'next', 'last']); // partway through what's on
     assert.equal(g.stars[1].text, 'Ends in 1 hr');
+    // On the week, today is what's left of it too.
+    assert.equal(day.items()[0].note, 'on and 2 more');
+    // A trail is as long as its event: across midnight it carries on, and all day is midnight to midnight.
+    const start = dayStart(noon), night = dayStart(noon, 1) - hour;
+    state.calendar = [ev('two', start + 9 * hour, start + 11 * hour), ev('four', start + 13 * hour, start + 17 * hour), ev('night', night, night + 3 * hour), ev('all', dayStart(noon, 2), dayStart(noon, 3), { allDay: true })];
+    const [one, two, three] = day.items().map((it) => it.stars.filter((s) => !s.now)), long = (s) => s.till - s.at;
+    assert.ok(Math.abs(long(one[1]) - 2 * long(one[0])) < 1e-9);
+    assert.deepEqual([one[2].till, two[0].at, two[0].carried, two.length], [1, 0, true, 1]);
+    assert.deepEqual([three[0].at, three[0].till, three[0].thin], [0, 1, true]);
     state.calendar = list.filter((e) => e.id !== 'on');
     g = day.glance();
     assert.deepEqual(g.stars.map((s) => s.key), ['now', 'next', 'last']);

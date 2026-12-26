@@ -74,6 +74,20 @@ export function createSky(canvas) {
         lane(place, l.b === f.hot ? b : a, l.b === f.hot ? a : b, warm, leave * mix(rest, 1, warm), l.a === f.hot || l.b === f.hot ? f.pulse : null);
       }
     }
+    // What has a length is a trail along the arm, from when it starts to when it ends; a day or more is a thin one.
+    if (p) for (const it of f.items) for (const s of it.stars || []) {
+      if (s.till == null) continue;
+      const hot = f.heat(`star:${s.key}`), a = spot(g, it.off + (s.at + s.till) / 2 - 0.5, f.n, f.q).alpha * clamp((p - 0.3) / 0.7);
+      if (a < 0.02) continue;
+      ctx.beginPath();
+      for (let i = 0, on; i <= 24; i++) {
+        const { x, y } = spot(g, it.off + mix(s.at, s.till, i / 24) - 0.5, f.n, f.q), under = f.boxes.some((b) => b.hold > 0.5 && x > b.x - 8 * g.u && x < b.x + b.w + 8 * g.u && y > b.y && y < b.y + b.h);
+        if (!under) ctx[on ? 'lineTo' : 'moveTo'](x, y); // it passes behind type
+        on = !under;
+      }
+      ctx.lineCap = 'butt';
+      for (const [w, c] of [[s.thin ? 4 : 8, `0 0 0 / ${a * 0.7}`], [(s.thin ? 1.2 : 2.6) + 1.6 * hot, `255 255 255 / ${a * Math.min(1, (s.thin ? 0.25 : 0.42) + 0.55 * s.v + 0.4 * hot)}`]]) { ctx.lineWidth = w * g.u; ctx.strokeStyle = `rgb(${c})`; ctx.stroke(); }
+    }
     // A ruby thread from now to what's next: inside a day, as long as the time there is left.
     const now = from.get('now'), next = now && from.get(now.to);
     const day = p ? f.items.find((it) => it.stars?.some((s) => s.now)) : null, at = (key) => day?.stars.find((s) => s.key === key)?.at;
@@ -92,6 +106,7 @@ export function createSky(canvas) {
     const seen = new Set(), come = clamp((p - 0.3) / 0.7);
     if (p) for (const it of f.items) {
       for (const s of it.stars || [{ key: it.key, at: 0.5, v: it.bright ? 0.72 : 0.22 }]) {
+        if (s.carried) continue;
         const o = spot(g, it.off + (s.at - 0.5), f.n, f.q), was = from.get(s.key), hot = f.heat(`star:${s.key}`);
         let { x, y } = o, a = o.alpha * come;
         if (was) { const h = place(was.phi, was.rho); x = mix(h.x, x, go); y = mix(h.y, y, go); a = o.alpha; seen.add(s.key); }

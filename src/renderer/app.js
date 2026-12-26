@@ -185,6 +185,7 @@ function placeItems(placed, n) {
     }
     const name = it.title + (it.aside ? ` ${it.aside}` : '');
     if (el.firstChild.textContent !== name) { el.firstChild.replaceChildren(it.title, ...(it.aside ? [' ', h('i', {}, it.aside)] : [])); el.size = null; }
+    el.ariaDescription = it.say || null; // what only its brightness shows
     if (el.lastChild.textContent !== (it.note || '')) { el.lastChild.textContent = it.note || ''; el.size = null; }
     // An item can put a small element of its own between its title and note.
     const face = el.childElementCount > 2 ? el.children[1] : null;
@@ -217,7 +218,7 @@ function placeDots(it) {
   dotted = sig;
   let edge = -1e9;
   dots = mine.map((s) => {
-    const o = spot(g, s.at - 0.5, list.length, q), clear = o.x - edge > 46 * g.u;
+    const o = spot(g, s.at - 0.5, list.length, running.get('shape')?.to ?? q), clear = o.x - edge > 46 * g.u;
     const el = h('button', { class: 'dot', tabindex: '-1', 'data-heat': `star:${s.key}`, 'aria-label': s.label, onclick: () => here && go(here.id, s.key) }, clear && s.when && h('small', {}, s.when));
     if (clear && s.when) edge = o.x;
     el.style.translate = `${o.x}px ${o.y}px`;

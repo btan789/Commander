@@ -68,11 +68,11 @@ export function createMessages({ go }) {
   const loaded = new Map(); // message id -> { ts, text | thread | error }
   const drafts = kept('drafts'), seen = kept('seen');
 
-  const head = h('header'), log = h('div', { class: 'msg-log scroll', role: 'region' }), foot = h('footer'), after = h('p', { class: 'msg-after' }), under = h('div', { class: 'msg-under' });
-  const el = h('article', { class: 'reader msg' }, head, log, foot, after);
+  const head = h('header'), log = h('div', { class: 'msg-log scroll', role: 'region' }), foot = h('footer');
+  const el = h('article', { class: 'reader msg' }, head, log, foot);
   // Each part is only redrawn when what it says has changed.
   const part = (box) => { let was; return (sig, make) => { const s = JSON.stringify(sig); if (s === was) return false; was = s; fill(box, make()); return true; }; };
-  const setHead = part(head), setLog = part(log), setAfter = part(after), setUnder = part(under);
+  const setHead = part(head), setLog = part(log);
 
   // Services stay loaded in the background so their unread counts keep up.
   function sync(host) {
@@ -113,7 +113,7 @@ export function createMessages({ go }) {
       return { key: m.id, title: cut(m.from), name: m.from, aside: by(m, mail), note: draft ? `Draft: ${draft}` : m.subject || m.text, draft: !!draft, bright: m.unread, ts: m.ts, n: 1, m };
     });
     const news = list.filter((e) => e.bright);
-    news.forEach((e, i) => { e.glow = Math.max(0.8, 1.5 - i * 0.12); });
+    news.forEach((e, i) => { e.glow = Math.max(0.8, 1.5 - i * 0.12); e.say = 'Unread'; });
     for (const e of list) if (!e.bright) e.glow = 0.22;
     return [...news, ...list.filter((e) => !e.bright),
       ...svc.filter((s) => !state.serviceUnread[s.id]?.count).map((s) => ({ key: `svc:${s.id}`, title: s.name, note: 'Nothing new', bright: false, glow: 0.22, n: 0, shape: 'page', frame: frames.get(s.id) }))];
@@ -142,17 +142,6 @@ export function createMessages({ go }) {
     if (ring && !ring.includes(id)) ring = null;
     return id;
   }
-
-  // The unread one to go to from here: the next one round, then whatever is waiting past the end.
-  function next(it, make) {
-    const from = ring.indexOf(it.key), place = (e) => { const i = ring.indexOf(e.key); return i < 0 ? 99 : (i - from + ring.length) % ring.length; };
-    const news = all.filter((e) => e.bright && e.key !== it.key && (it.key !== REST || ring.includes(e.key))).sort((a, b) => place(a) - place(b)), to = news[0], n = tally(news);
-    make([to?.key, to?.title, n], () => to && h('button', { 'data-key': 'next', onclick: () => go('messages', to.key) }, `${compact(n)} more unread, ${news.length > 1 ? 'next is' : 'from'} `, h('b', {}, to.title)));
-    return !!to;
-  }
-
-  // Someone going from one to the next by keyboard keeps hold of it, beside a page and back again.
-  const follow = (from, to) => { if (from.contains(document.activeElement)) queueMicrotask(() => to.firstChild?.focus()); };
 
   /* ---------- reading ---------- */
 
@@ -194,8 +183,6 @@ export function createMessages({ go }) {
     el.classList.toggle('msg-none', !it);
     if (!it) { setLog(['none', state.settings, state.errors, !!state.mail, !!state.messages], none); return el; }
     if (it.m) draw(it.m); else drawRest(it);
-    next(it, setAfter);
-    follow(under, after);
     if (open_ === it.key) stay(it.m);
     return el;
   }
@@ -212,7 +199,7 @@ export function createMessages({ go }) {
   function draw(m) {
     let body = loaded.get(m.id);
     if (!body || (m.kind !== 'mail' && body.ts !== m.ts)) { load(m); body = loaded.get(m.id); }
-    const rel = links(related(m.id), go), fresh = shown !== m.id;
+    const rel = links(related(m.id), go, 1), fresh = shown !== m.id;
     shown = m.id;
     setHead([m.id, m.from, rel.map((b) => b.textContent)], () => [h('h2', {}, m.from), rel.length > 0 && h('p', { class: 'msg-links related' }, rel)]);
     const end = log.scrollHeight - log.scrollTop - log.clientHeight < 8;
@@ -229,7 +216,7 @@ export function createMessages({ go }) {
   }
 
   function letter(m, body) {
-    return [h('p', { class: 'msg-from' }, `${stamp(m.ts)}${m.address && m.address !== m.from ? `, from ${m.address}` : ''}`), h('h3', { class: `msg-${size(m.subject)}` }, m.subject),
+    return [h('p', { class: 'msg-from' }, `${stamp(m.ts)}${m.address && m.address !== m.from ? `, from ${m.address}` : ''}`), h('h3', { class: `msg-${size(m.subject)}${m.subject.length <= 30 ? ' msg-short' : ''}` }, m.subject),
       body.error ? h('p', { class: 'msg-from' }, body.error) : body.text == null ? h('p', { class: 'msg-from' }, 'Opening…')
         : body.text.trim() ? paragraphs(body.text).map((p) => h('p', { class: p.aside ? 'msg-aside' : 'msg-para' }, rich(p.text)))
         : h('p', { class: 'msg-from' }, 'This email has no text. Open it in Mail to see it.')];
@@ -263,7 +250,7 @@ export function createMessages({ go }) {
   function answer(m) {
     if (writing?.id === m.id) return;
     if (m.kind === 'mail') { writing = { id: m.id }; foot.replaceChildren(h('button', { class: 'main', onclick: () => act('replyMail', m.ref) }, 'Reply in Mail')); return; }
-    const box = h('textarea', { rows: '1', placeholder: `Message ${m.from}`, 'aria-label': `Message ${m.from}`,
+    const box = h('textarea', { rows: '1', placeholder: `Message ${cut(m.from)}`, 'aria-label': `Message ${m.from}`,
       oninput: () => { drafts.set(m.id, box.value); btn.disabled = !box.value.trim(); },
       onblur: () => changed(), // the loop says who is still waiting for the end of it
       onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } } });
@@ -296,7 +283,6 @@ export function createMessages({ go }) {
 
   return {
     id: 'messages', title: 'Messages', items, centre, open, sync, find,
-    bar(it) { if (!next(it, setUnder)) return null; follow(after, under); return under; },
     glance() {
       const list = inbox(), unread = list.filter((m) => m.unread), n = unread.reduce((sum, m) => sum + count(m), 0), on = state.settings.mail || state.settings.messages || state.settings.services?.length;
       const stuck = (state.errors.mail || state.errors.messages) && !list.length;

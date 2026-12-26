@@ -106,6 +106,7 @@ input::placeholder, textarea::placeholder { color: #8c8c8c; opacity: 1; }
 :is(.star.left, .system.left .row) :is(b, small) { padding-right: 1em; margin-right: -1em; }
 .star.bright b { font-weight: 660; color: #fff; }
 .star:is(:hover, :focus-visible) :is(b, small) { color: #fff; }
+.star:hover b { text-decoration: underline rgb(255 255 255 / .8) calc(var(--u) * 1.5); text-underline-offset: .2em; }
 .dot { position: absolute; left: 0; top: 0; width: calc(var(--u) * 26); height: calc(var(--u) * 26); margin: calc(var(--u) * -13); border-radius: 50%; }
 .dot small { position: absolute; left: 50%; bottom: calc(100% + var(--u) * 1); transform: translateX(-50%); font-size: calc(var(--u) * 14); line-height: 1.2; color: #c8c8c8; white-space: nowrap; font-variant-numeric: lining-nums; }
 .dot:hover small { color: #fff; }

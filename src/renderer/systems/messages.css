@@ -1,6 +1,6 @@
 /* Messages. No bubbles: theirs is solid and stands on the left, yours is light and stands on the right, and what
    was said last is the largest thing here. Everything older steps back by size and by tone. */
-.centre .msg { gap: 0; height: calc(100% + var(--u) * 16); }
+.centre .msg { gap: 0; height: calc(100% - var(--u) * 10); }
 .msg > header { flex: none; }
 .msg > header p { color: #b4b4b4; }
 .centre .msg > header h2 { font-size: calc(var(--u) * 25); font-weight: 560; font-stretch: 106%; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
@@ -8,11 +8,16 @@
 .msg-links button { color: #d0d0d0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .msg-links button:hover { color: #fff; }
 
-.msg-log { position: relative; flex: 1; min-height: 0; margin: calc(var(--u) * 4) 0 0; padding: calc(var(--u) * 12) calc(var(--u) * 14) calc(var(--u) * 14); display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; font-size: calc(var(--u) * 17); line-height: 1.32; user-select: text; mask: linear-gradient(transparent, #000 calc(var(--u) * 12), #000 calc(100% - var(--u) * 14), transparent); }
+.msg-log { --fade: 0px; position: relative; flex: 1; min-height: 0; margin: calc(var(--u) * 4) 0 0; padding: calc(var(--u) * 12) calc(var(--u) * 14) calc(var(--u) * 10); display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; font-size: calc(var(--u) * 17); line-height: 1.32; user-select: text; mask: linear-gradient(transparent, #000 calc(var(--u) * 12), #000 calc(100% - var(--fade)), transparent); animation: msg-more linear; animation-timeline: scroll(self); }
+/* Only words that run on below fade, and they stop fading at the last of them. */
+@property --fade { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes msg-more { from, 85% { --fade: calc(var(--u) * 40); } to { --fade: 0px; } }
+@media (prefers-reduced-motion: reduce) { .msg-log { --fade: calc(var(--u) * 14); } }
 .msg-log > * { flex: none; }
 
-/* A conversation stands on the reply. */
-.msg-log > :is(.msg-line, .msg-time):first-child { margin-top: auto; }
+/* What was said last stands a little above the reply, and stays there when what came before it arrives. */
+.msg-log:has(> .msg-line)::before { content: ""; flex: 1 0 0; }
+.msg-log:has(> .msg-line)::after { content: ""; flex: 0 1 calc(var(--u) * 58); }
 .msg-line { max-width: 86%; align-self: flex-start; margin-top: calc(var(--u) * 4); white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 600; }
 .msg-turn { margin-top: calc(var(--u) * 11); }
 .msg-mine { align-self: flex-end; text-align: right; }
@@ -36,28 +41,24 @@
 .msg-url { display: inline; text-align: inherit; font-weight: inherit; text-decoration: underline rgb(255 255 255 / .4) calc(var(--u) * 1); text-underline-offset: .18em; transition: text-decoration-color .2s; }
 .msg-url:hover { text-decoration-color: #fff; }
 
-/* A letter: who from and when, what about, then the words. A longer fade says there is more below. */
-.msg-log:has(h3) { margin-inline: calc(var(--u) * -30); padding-bottom: calc(var(--u) * 34); mask: linear-gradient(transparent, #000 calc(var(--u) * 12), #000 calc(100% - var(--u) * 40), transparent); }
+/* A letter: who from and when, what about, then the words. */
+.msg-log:has(h3) { margin-inline: calc(var(--u) * -30); }
 .msg-log h3 { margin: calc(var(--u) * 3) 0 calc(var(--u) * 12); overflow-wrap: anywhere; }
-.msg-log h3.msg-xl { font-size: calc(var(--u) * 31); }
-.msg-para, .msg-aside { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; text-wrap: pretty; }
+.msg-log h3.msg-xl { font-size: calc(var(--u) * 25); }
+.msg-log h3.msg-short { font-size: calc(var(--u) * 31); } /* a few words are set large */
+.msg-log h3.msg-l { font-size: calc(var(--u) * 22); }
+.msg-para, .msg-aside { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; text-wrap: pretty; }
 .msg-para + p, .msg-aside + p { margin-top: calc(var(--u) * 12); }
 .msg-para { color: #f0f0f0; }
 .msg-aside { font-size: calc(var(--u) * 15); color: #a0a0a0; }
 
-/* The reply is a line to write on, as the search at home is. Send lights once there is something to send. */
+/* The reply is a line to write on, as the search at home is. Send comes with something to send. */
 .msg > footer { flex: none; display: flex; align-items: end; justify-content: center; gap: calc(var(--u) * 14); min-height: calc(var(--u) * 42); padding: 0 calc(var(--u) * 14); font-size: calc(var(--u) * 17); }
 .msg textarea { flex: 1; resize: none; field-sizing: content; max-height: calc(var(--u) * 122); padding: calc(var(--u) * 9) 0; border: 0; border-bottom: calc(var(--u) * 1.5) solid #8a8a8a; border-radius: 0; background: none; font-size: calc(var(--u) * 19); line-height: calc(var(--u) * 24); user-select: text; caret-color: var(--ruby); scrollbar-width: none; transition: border-color .2s; }
 .msg textarea::placeholder { color: #a6a6a6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .msg textarea:hover { border-color: #cfcfcf; }
 .msg textarea:focus { outline: none; border-color: #fff; }
-.msg footer .main:disabled { opacity: 1; background: #333; color: #c8c8c8; transform: none; }
-
-.msg-after { flex: none; height: calc(var(--u) * 38); padding-top: calc(var(--u) * 14); text-align: center; }
-.msg-under { width: 100%; text-align: center; }
-:is(.msg-after, .msg-under) button { max-width: 84%; font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 22); color: #b4b4b4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: underline transparent calc(var(--u) * 1.5); text-underline-offset: .2em; transition: color .2s; }
-:is(.msg-after, .msg-under) button b { font-weight: 640; color: #fff; }
-:is(.msg-after, .msg-under) button:hover { color: #fff; text-decoration-color: rgb(255 255 255 / .8); }
+.msg footer .main:disabled { display: none; }
 
 /* Everything the loop has no room for. */
 .msg-row { display: grid; grid-template-columns: 1fr auto; column-gap: calc(var(--u) * 14); width: 100%; padding: calc(var(--u) * 6) 0 calc(var(--u) * 7); color: #a6a6a6; }
@@ -77,3 +78,4 @@
 body[data-at=messages] .star:not(.bright, :hover, :focus-visible) :is(b, i) { font-weight: 440; color: #b0b0b0; }
 body[data-at=messages] .star:not(.bright, :hover, :focus-visible) small { color: #969696; }
 body[data-at=messages] .star.bright b { font-weight: 720; }
+body[data-at=messages] .star i { white-space: nowrap; }
