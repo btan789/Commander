@@ -1,7 +1,7 @@
 // The dust: about a hundred thousand stars, each with a place on the galaxy and a place on the loop an area
 // opens into. They are scattered once; after that the graphics chip moves them, and nothing is drawn
 // unless something moves.
-import { ARM, armRho, places, spot } from './orbit.js';
+import { ARM, armRho, places, ringAt, spot } from './orbit.js';
 
 const TAU = Math.PI * 2;
 const ACROSS = 48; // how finely the loop is described to the chip
@@ -122,30 +122,93 @@ precision mediump float;
 in float light; in float soft; uniform float bright; out vec4 c;
 void main() { vec2 d = gl_PointCoord - .5; c = vec4(vec3(light * bright * mix(smoothstep(.56, .3, length(d)), pow(max(0., 1. - 2. * length(d)), 2.), soft)), 1.); }`;
 
+/* ---------- the ring inside the loop ---------- */
+
+// Its dust is even all the way round, so that the length of a part can be read, with a hard outer edge
+// and a trail towards the middle. Only which of it is lit changes, as its parts change.
+const ROUND = 96, PARTS = 10;
+const RING_VERT = `#version 300 es
+in vec4 a; in vec2 b;
+uniform vec2 half_, mid; uniform float dpr, u, grow, spin, thread; uniform vec4 path[${ROUND + 1}]; uniform vec3 part[${PARTS}]; uniform int parts;
+out float light;
+void main() {
+  float t = fract(a.x + spin), s = t * ${ROUND}., lit = thread * step(b.y, .22) * .5;
+  for (int i = 0; i < parts; i++) lit = mix(lit, part[i].z, smoothstep(-.0008, .0008, min(t - part[i].x, part[i].y - t)));
+  vec4 l = mix(path[int(s)], path[int(s) + 1], fract(s));
+  // What is faint is also thinner: it has lost its trail and most of its dust.
+  light = b.x * lit * step(b.y, .12 + lit * 1.1) * mix(1., smoothstep(-24., -2., a.y), 1. - min(1., lit));
+  vec2 p = mid + (l.xy + normalize(l.zw) * a.y) * u * grow;
+  gl_PointSize = a.z * dpr * max(1., u);
+  gl_Position = light < .004 ? vec4(2., 2., 2., 1.) : vec4(p / half_ * vec2(1., -1.), 0., 1.);
+}`;
+const RING_FRAG = `#version 300 es
+precision mediump float;
+in float light; out vec4 c;
+void main() { c = vec4(vec3(light * smoothstep(.56, .3, length(gl_PointCoord - .5))), 1.); }`;
+
+function ringDust() {
+  const out = [];
+  for (let i = 0; i < 90000 && out.length < 20000 * 6; i++) {
+    const t = r(), rim = r() < 0.34, d = rim ? bell() * (r() < 0.2 ? 3.4 : 1.5) : -(Math.abs(bell()) ** 1.3) * 22;
+    const c = cloud(60 + 9 * Math.cos(t * TAU), 60 + 9 * Math.sin(t * TAU) + d * 0.1);
+    if (r() > Math.min(1, ((c - 0.25) * 3.1) ** 2) + (rim ? 0.3 : 0.04)) continue;
+    out.push(t, d, 0.95 + r() ** 11 * 1.9, 0, 0.12 + 0.75 * r() ** (rim ? 1.7 : 2.6), r());
+  }
+  return new Float32Array(out);
+}
+
+function program(gl, vert, frag) {
+  const prog = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]]) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    gl.attachShader(prog, s);
+  }
+  gl.linkProgram(prog); gl.useProgram(prog);
+  const known = new Map();
+  return { prog, at: (n) => { if (!known.has(n)) known.set(n, gl.getUniformLocation(prog, n)); return known.get(n); } };
+}
+
+let ringStars = null;
+function createRingDust(gl) {
+  const stars = (ringStars ||= ringDust()), { prog, at } = program(gl, RING_VERT, RING_FRAG), vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, stars, gl.STATIC_DRAW);
+  [['a', 4, 0], ['b', 2, 16]].forEach(([n, size, from]) => { const l = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 24, from); });
+  gl.uniform4fv(at('path'), Array.from({ length: ROUND + 1 }, (_, i) => { const { x, y, nx, ny } = ringAt(i / ROUND); return [x, y, nx, ny]; }).flat());
+  gl.bindVertexArray(null);
+  const parts = new Float32Array(PARTS * 3);
+  // ring: { arcs: [{ from, to, light }], thread, grow, a, spin }
+  return ({ g, ring }, dpr, share) => {
+    gl.useProgram(prog); gl.bindVertexArray(vao);
+    const full = ring.a * share ** -0.45;
+    gl.uniform2f(at('half_'), g.W / 2, g.H / 2); gl.uniform2f(at('mid'), 0, g.loop.cy - g.cy);
+    for (const [n, v] of Object.entries({ dpr, u: g.u, grow: ring.grow, spin: ring.spin, thread: 0.42 * ring.thread * full })) gl.uniform1f(at(n), v);
+    ring.arcs.forEach((x, i) => parts.set([x.from, x.to, x.light * full], i * 3));
+    gl.uniform3fv(at('part'), parts); gl.uniform1i(at('parts'), ring.arcs.length);
+    gl.drawArrays(gl.POINTS, 0, Math.round((stars.length / 6) * share));
+    gl.bindVertexArray(null);
+  };
+}
+
 export function createGalaxy(canvas) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power' });
   if (!gl) return { size() {}, draw() {} }; // everything can still be read and used on plain black
   const stars = scatter();
-  let at, dpr = 1, last;
+  let at, prog, ringDraw, dpr = 1, last;
   // A Mac that can't keep up draws fewer stars while they move, a little brighter, and
   // all of them once they have been still for a moment, so that never gets in the way of the next flick.
   let share = 1, slow = 0, resting = 0, before = 0; // before: when the last star moved, or 0 at rest
 
   function load() {
-    const prog = gl.createProgram();
-    for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
-      const s = gl.createShader(type);
-      gl.shaderSource(s, src); gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-      gl.attachShader(prog, s);
-    }
-    gl.linkProgram(prog); gl.useProgram(prog);
+    ringDraw = null;
+    ({ prog, at } = program(gl, VERT, FRAG));
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, stars, gl.STATIC_DRAW);
     ['a', 'b'].forEach((n, i) => { const l = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 32, i * 16); });
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-    const known = new Map();
-    at = (n) => { if (!known.has(n)) known.set(n, gl.getUniformLocation(prog, n)); return known.get(n); };
   }
   load();
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
@@ -187,6 +250,7 @@ export function createGalaxy(canvas) {
     gl.uniform4fv(at('box'), boxes); gl.uniform1fv(at('hold'), holds); gl.uniform1i(at('held'), held.length);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.POINTS, 0, Math.round((stars.length / 8) * part));
+    if (f.ring) { (ringDraw ||= createRingDust(gl))(f, dpr, part); gl.useProgram(prog); }
   }
   return { draw: (f) => draw(f), size(g, d) { dpr = d; canvas.width = g.W * d; canvas.height = g.H * d; } };
 }

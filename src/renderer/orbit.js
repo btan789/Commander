@@ -90,3 +90,32 @@ export function offset(i, pos, n) {
 }
 export const clampTo = (pos, n) => (wraps(n) ? pos : Math.max(0, Math.min(n - 1, pos)));
 export const indexAt = (pos, n) => (n ? ((Math.round(pos) % n) + n) % n : -1);
+
+/* ---------- a second ring, inside the loop ---------- */
+
+// It is measured by its length: t runs clockwise from the top, and equal steps of it are equally long,
+// so a stretch of the ring can stand for a share of something.
+const RING = { rx: 185, ry: 145, round: 0.94 };
+const FINE = 720, around = [];
+for (let i = 0, last = null, sum = 0; i <= FINE; i++) {
+  const a = (i / FINE) * TAU, bend = (v, r) => r * Math.sign(v) * Math.abs(v) ** RING.round;
+  const o = { x: bend(Math.sin(a), RING.rx), y: -bend(Math.cos(a), RING.ry) };
+  if (last) sum += Math.hypot(o.x - last.x, o.y - last.y);
+  around.push({ ...o, at: sum }); last = o;
+}
+export const RING_LONG = around[FINE].at; // in u
+
+// Where t is, from the middle of the loop and in u, with the way out from there.
+export function ringAt(t) {
+  const want = (((t % 1) + 1) % 1) * RING_LONG;
+  let i = 0, j = FINE;
+  while (j - i > 1) { const m = (i + j) >> 1; if (around[m].at <= want) i = m; else j = m; }
+  const p = around[i], q = around[j], k = (want - p.at) / (q.at - p.at), long = q.at - p.at;
+  return { x: mix(p.x, q.x, k), y: mix(p.y, q.y, k), nx: (q.y - p.y) / long, ny: (p.x - q.x) / long };
+}
+// The nearest t to a point, and how far outside the ring the point is.
+export function ringNear(x, y) {
+  let best = null;
+  for (let i = 0; i < 180; i++) { const o = ringAt(i / 180), far = Math.hypot(x - o.x, y - o.y); if (!best || far < best.far) best = { t: i / 180, far, out: (x - o.x) * o.nx + (y - o.y) * o.ny }; }
+  return best;
+}

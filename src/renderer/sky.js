@@ -1,6 +1,6 @@
 // Everything that can be pointed at is a star, drawn here in front of the dust, with the lanes between them.
 import { createGalaxy } from './galaxy.js';
-import { ARM, armTurn, project, spot } from './orbit.js';
+import { ARM, armTurn, project, ringAt, spot } from './orbit.js';
 
 const TAU = Math.PI * 2;
 export const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -54,7 +54,7 @@ export function createSky(canvas) {
     home.clusters.forEach((c, i) => { areas.set([c.x, c.half, c.glow * (1 + 0.8 * f.heat(`sys:${c.id}`)), ARM.from + armTurn(c.side)], i * 4); });
     const mid = Math.floor(f.pos + 0.5);
     for (const it of f.items) { const k = Math.round(it.off + f.pos) - mid + 5; if (k >= 0 && k < 11) knots[k] = it.glow * (1 + 0.7 * f.heat(`star:${it.key}`)); }
-    dust.draw({ g, moving: f.moving, warming: f.warming, p: go, turn, wide, zoom, door: f.door, pos: f.pos, n: Math.max(1, f.n), q: f.q, knots, areas, boxes: f.boxes, bright: f.reveal * mix(1, 0.5, f.asking) });
+    dust.draw({ g, moving: f.moving, warming: f.warming, p: go, turn, wide, zoom, door: f.door, pos: f.pos, n: Math.max(1, f.n), q: f.q, knots, areas, boxes: f.boxes, bright: f.reveal * mix(1, 0.5, f.asking), ring: f.ring && { ...f.ring, a: clamp((p - 0.35) / 0.65), grow: mix(0.55, 1, go), spin: f.pos / Math.max(1, f.n) } });
 
     ctx.setTransform(f.dpr, 0, 0, f.dpr, 0, 0);
     ctx.clearRect(0, 0, g.W, g.H);
@@ -97,7 +97,7 @@ export function createSky(canvas) {
         if (was) { const h = place(was.phi, was.rho); x = mix(h.x, x, go); y = mix(h.y, y, go); a = o.alpha; seen.add(s.key); }
         // The one that's open stands at the top, brighter than the rest.
         const open = it.stars ? 0 : clamp(1 - Math.abs(it.off) * 2) * go;
-        star(x, y, Math.max(mix(s.v, 1, open), 0) + 0.35 * hot, a * mix(1, 0.55, it.stars && !s.now ? clamp(Math.abs(it.off)) : 0), s.now ? RUBY : WHITE);
+        star(x, y, Math.max(mix(s.v, 1, open), 0) + 0.35 * hot, a * mix(1, 0.55, it.stars && !s.now && !s.whole ? clamp(Math.abs(it.off)) : 0), s.now ? RUBY : WHITE);
       }
     }
     if (leave > 0.02) for (const [key, s] of from) {
@@ -108,8 +108,14 @@ export function createSky(canvas) {
     }
   }
 
+  // The stars on the ring inside the loop.
+  function ringStars({ ring, p }) {
+    const come = clamp((p - 0.35) / 0.65), grow = mix(0.55, 1, smooth(p)) * g.u;
+    for (const s of ring.stars) { const o = ringAt(s.t); star(g.cx + o.x * grow, g.loop.cy + o.y * grow, s.v, s.a * come); }
+  }
+
   return {
-    draw,
+    draw(f) { draw(f); if (f.ring) ringStars(f); },
     size(geo, dpr) { g = geo; canvas.width = g.W * dpr; canvas.height = g.H * dpr; dust.size(g, dpr); },
   };
 }

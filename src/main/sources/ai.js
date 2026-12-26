@@ -5,7 +5,7 @@ const path = require('node:path');
 const readline = require('node:readline');
 
 const DAY = 86400000;
-const DAYS = 14;
+const DAYS = 7;
 
 function walk(dir, since, out = []) {
   let entries;
@@ -58,9 +58,7 @@ async function readClaude(file, dir) {
       id: row.message.id || row.uuid,
       ts: Date.parse(row.timestamp),
       tool: 'Claude Code',
-      model: row.message.model || 'Claude',
       tokens: (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_creation_input_tokens || 0),
-      cached: u.cache_read_input_tokens || 0,
     });
   }
   return { uses: [...seen.values()], project };
@@ -69,24 +67,21 @@ async function readClaude(file, dir) {
 // Codex logs a running total, so usage is the difference between readings.
 async function readCodex(file) {
   const uses = [];
-  let model = 'Codex';
   let project = null;
-  let prev = { t: 0, c: 0 };
+  let prev = 0;
   let limits = null;
   for await (const row of lines(file)) {
     const p = row.payload || {};
-    if (row.type === 'turn_context' && p.model) model = p.model;
     if (/^(session_meta|turn_context)$/.test(row.type) && p.cwd) project ||= p.cwd;
     if (p.type !== 'token_count') continue;
     const ts = Date.parse(row.timestamp);
     if (p.rate_limits) limits = { ts, ...p.rate_limits };
     const total = p.info?.total_token_usage;
     if (!total) continue;
-    const c = total.cached_input_tokens || 0;
-    const t = (total.input_tokens || 0) + (total.output_tokens || 0) - c;
-    if (t < prev.t) prev = { t: 0, c: 0 };
-    if (t > prev.t) uses.push({ id: `codex:${row.timestamp}:${t}`, ts, tool: 'Codex', model, tokens: t - prev.t, cached: Math.max(0, c - prev.c) });
-    prev = { t, c };
+    const t = (total.input_tokens || 0) + (total.output_tokens || 0) - (total.cached_input_tokens || 0);
+    if (t < prev) prev = 0;
+    if (t > prev) uses.push({ id: `codex:${row.timestamp}:${t}`, ts, tool: 'Codex', tokens: t - prev });
+    prev = t;
   }
   return { uses, limits, project };
 }
@@ -131,25 +126,13 @@ async function getAi({ home = os.homedir(), now = Date.now() } = {}) {
     d.setDate(d.getDate() + i);
     return { ts: d.getTime(), tokens: 0 };
   });
-  const inDay = days.map(() => ({ tools: new Map(), models: new Map(), projects: new Map() }));
-  const models = new Map();
-  let today = 0, cachedToday = 0, last5h = 0;
+  const inDay = days.map(() => ({ tools: new Map(), projects: new Map() }));
   for (const u of byId.values()) {
     const at = days.findLastIndex((d) => d.ts <= u.ts);
-    if (at >= 0) {
-      days[at].tokens += u.tokens;
-      add(inDay[at].tools, u.tool, u.tokens, { tool: u.tool });
-      add(inDay[at].models, u.model, u.tokens, { model: u.model, tool: u.tool });
-      if (u.project) add(inDay[at].projects, u.project, u.tokens, { name: u.project });
-    }
-    if (u.ts >= now - 5 * 3600000) last5h += u.tokens;
-    if (u.ts >= midnight) {
-      today += u.tokens;
-      cachedToday += u.cached;
-      const m = models.get(u.model) || { model: u.model, tool: u.tool, tokens: 0 };
-      m.tokens += u.tokens;
-      models.set(u.model, m);
-    }
+    if (at < 0) continue;
+    days[at].tokens += u.tokens;
+    add(inDay[at].tools, u.tool, u.tokens, { tool: u.tool });
+    if (u.project) add(inDay[at].projects, u.project, u.tokens, { name: u.project });
   }
   const windows = [limits?.primary, limits?.secondary]
     .filter((w) => w && Number.isFinite(w.used_percent) && (!w.resets_at || w.resets_at * 1000 > now))
@@ -159,8 +142,8 @@ async function getAi({ home = os.homedir(), now = Date.now() } = {}) {
       resets: w.resets_at ? w.resets_at * 1000 : null,
     }));
   // What each day in days went to.
-  const detail = inDay.map((d) => ({ tools: ranked(d.tools), models: ranked(d.models), projects: ranked(d.projects) }));
-  return { found: byId.size > 0, today, cachedToday, last5h, days, models: [...models.values()].sort((a, b) => b.tokens - a.tokens), windows, detail };
+  const detail = inDay.map((d) => ({ tools: ranked(d.tools), projects: ranked(d.projects) }));
+  return { found: byId.size > 0, days, windows, detail };
 }
 
 module.exports = { getAi, projectRoot, projectName, DAY };

@@ -45,12 +45,6 @@ export const until = (ts, now = Date.now()) => {
   return m % 60 && hr < 4 ? `in ${hr} hr ${m % 60} min` : `in ${hr} hr`;
 };
 export const compact = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : String(n));
-export const modelName = (id) => {
-  const s = id.replace(/-\d{8}$/, '').replace(/^claude-/, '');
-  const m = s.match(/^([a-z]+)-(\d+)(?:-(\d+))?$/);
-  if (m) return `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}`;
-  return s.replace(/^gpt/i, 'GPT');
-};
 
 const WEATHER = [[0, 'clear'], [2, 'partly cloudy'], [3, 'overcast'], [48, 'fog'], [57, 'drizzle'], [67, 'rain'], [77, 'snow'], [82, 'showers'], [86, 'snow showers'], [99, 'thunderstorms']];
 export const sky = (code) => WEATHER.find(([c]) => code <= c)?.[1] || 'clear';
