@@ -2,6 +2,7 @@
 .ring-part { position: absolute; left: 0; top: 0; width: max-content; max-width: calc(var(--u) * 116); line-height: 1.24; transition: opacity .2s; }
 .ring-part.placed { transition: translate .46s cubic-bezier(.2, .8, .3, 1), opacity .2s; }
 .ring-part b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: calc(var(--u) * 15.5); font-weight: 560; color: #e4e4e4; transition: color .2s; }
+.ring-part[style*='right'] b { padding-right: 1em; margin-right: -1em; } /* room for the dots where a name is cut */
 .ring-part small { display: block; font-size: calc(var(--u) * 15); color: #b4b4b4; font-variant-numeric: lining-nums; transition: color .2s; }
 .ring-part.lit :is(b, small) { color: #fff; }
-.ring-picking .ring-part:not(.lit) { opacity: .55; }
+.ring-picking .ring-part:not(.lit) { opacity: .68; }

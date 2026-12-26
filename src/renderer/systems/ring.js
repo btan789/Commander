@@ -71,7 +71,8 @@ export function createRing({ animate, el }) {
         x = h(a.label ? 'button' : 'p', { class: 'ring-part', 'data-part': a.key, ...(a.label && { onfocus: () => point(a.key), onblur: () => point(null) }) }, h('b'), h('small'));
         names.set(a.key, x);
       }
-      x.children[0].textContent = a.name; x.children[1].textContent = a.note || '';
+      x.children[0].textContent = a.name.replace(/[._/]/g, '$&\u200b'); // a long one breaks between its words
+      x.children[1].textContent = a.note || '';
       if (a.name.length > 24) x.title = a.name; // it may not all fit
       if (a.label) x.setAttribute('aria-label', a.label);
       if (last.nextSibling !== x) last.after(x);

@@ -47,13 +47,13 @@ const daily = [430, 210, 720, 1510, 1080, 640, 1184].map((k, i) => ({ ts: day(i 
 const ai = {
   found: true, days: daily,
   windows: [{ label: 'Codex, 5 hours', percent: 34, resets: now + 2.2 * HR }, { label: 'Codex, 7 days', percent: 61, resets: now + 74 * HR }],
-  // What each day went to: two projects in Claude Code, and one in Codex.
+  // What each day went to: three projects in Claude Code, one of them in Codex too.
   detail: daily.map(({ tokens }, i) => {
-    const codex = Math.round([0.3, 0.12, 0, 0, 0.25, 0.52, 0.147][i] * tokens), most = Math.round(0.735 * (tokens - codex));
+    const codex = Math.round([0.3, 0.12, 0, 0, 0.25, 0.52, 0.147][i] * tokens), most = Math.round(0.62 * (tokens - codex)), least = Math.round(0.24 * (tokens - codex));
     const used = (list) => list.filter((x) => x.tokens).sort((a, b) => b.tokens - a.tokens);
     return {
       tools: used([{ tool: 'Claude Code', tokens: tokens - codex }, { tool: 'Codex', tokens: codex }]),
-      projects: used([['thermal-model', most], ['launch-planner', codex], ['telescope', tokens - codex - most]].map(([name, n]) => ({ name, tokens: n }))),
+      projects: used([['thermal-model', most], ['launch-planner', tokens - most - least], ['telescope', least]].map(([name, n]) => ({ name, tokens: n }))),
     };
   }),
 };

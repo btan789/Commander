@@ -39,6 +39,7 @@ export function createMac({ go, animate }) {
   let step = null; // inside Commander: 'hide' asks first, 'keys' picks a shortcut
   let working = false, wrong = null;
   let places = null, looking = false, missed = '';
+  const lights = new Map(); // how much of its stretch of the ring each has lit: when it's turned on, that spreads from its star
   let fresh = false; // nothing was connected when Settings was opened, so each step leads to the next
 
   const services = () => SERVICES.filter((s) => state.settings.services?.includes(s.id));
@@ -50,17 +51,22 @@ export function createMac({ go, animate }) {
 
   function items() {
     const s = state.settings, disk = state.system?.storage, svc = services();
-    // How brightly each burns: not at all when it's off, and most when it needs something.
-    const lit = (key, level, more) => ({ key, bright: level >= 0.5, glow: level ? 0.1 + 1.3 * level : 0, stars: [{ key, at: 0.5, quiet: true, whole: true, v: level * 0.7 }], ...more });
-    const source = (key) => { const stuck = permission(key), bad = state.errors[key]; return lit(key, !s[key] ? 0 : stuck ? 1.3 : bad ? 0.4 : 0.9, { title: SOURCES[key].title, loud: !!stuck, note: !s[key] ? 'Off' : stuck ? 'Needs permission' : bad ? 'Not answering' : 'On' }); };
+    // What is connected fills its stretch of the ring, and what is off leaves it dark. The biggest star is what needs something.
+    const lit = (key, on, v, more) => {
+      if (!shown || !lights.has(key)) lights.set(key, { on, long: +on });
+      const light = lights.get(key);
+      if (light.on !== on) { light.on = on; animate(`light ${key}`, light.long, +on, 520, (k) => { light.long = k; }); }
+      return { key, bright: on || v > 0.5, glow: 0, get spans() { return [[0.78 * light.long, 1]]; }, stars: [{ key, at: 0.5, quiet: true, whole: true, v }], ...more };
+    };
+    const source = (key) => { const stuck = permission(key), bad = state.errors[key]; return lit(key, !!s[key] && !bad, !s[key] ? 0 : stuck ? 0.9 : bad ? 0.28 : 0.63, { title: SOURCES[key].title, loud: !!stuck, note: !s[key] ? 'Off' : stuck ? 'Needs permission' : bad ? 'Not answering' : 'On' }); };
     return [
       source('mail'), source('messages'),
-      lit('services', svc.length ? 0.9 : 0, { title: 'Chats', note: !svc.length ? 'None' : svc.length > 2 ? `${svc.length} on` : words(svc.map((x) => x.name)) }),
+      lit('services', svc.length > 0, svc.length ? 0.63 : 0, { title: 'Chats', note: !svc.length ? 'None' : svc.length > 2 ? `${svc.length} on` : words(svc.map((x) => x.name)) }),
       source('calendar'),
-      lit('place', !s.place ? 0 : state.errors.weather ? 0.4 : 0.9, { title: 'Weather', note: s.place?.name || 'No city' }),
-      lit('search', 0.4, { title: 'Searching', note: `${ENGINES[s.searchEngine]?.name || 'Google'} and ${ASSISTANTS[s.assistant]?.name || 'Claude'}` }),
-      lit('storage', 0.4, { title: 'Storage', note: disk ? `${size(disk.free).n} ${size(disk.free).unit} free` : '' }),
-      lit('commander', 0.4, { title: 'Commander', note: s.takeover ? 'Dock hidden' : 'Dock showing' }),
+      lit('place', !!s.place && !state.errors.weather, !s.place ? 0 : state.errors.weather ? 0.28 : 0.63, { title: 'Weather', note: s.place?.name || 'No city' }),
+      lit('search', false, 0.28, { title: 'Searching', note: `${ENGINES[s.searchEngine]?.name || 'Google'} and ${ASSISTANTS[s.assistant]?.name || 'Claude'}` }),
+      lit('storage', false, 0.28, { title: 'Storage', note: disk ? `${size(disk.free).n} ${size(disk.free).unit} free` : '' }),
+      lit('commander', false, 0.28, { title: 'Commander', note: s.takeover ? 'Dock hidden' : 'Dock showing' }),
     ];
   }
 

@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 globalThis.window = {}; globalThis.location = { hash: '#demo' };
 const { shares, limit, limitName, createAi } = await import('../src/renderer/systems/ai.js');
 const { split, beside, percent } = await import('../src/renderer/systems/ring.js');
-const { ringAt, ringNear } = await import('../src/renderer/orbit.js');
+const { loopAt, reach, ringAt, ringNear, wraps } = await import('../src/renderer/orbit.js');
 const { state } = await import('../src/renderer/state.js');
 const { getAi, projectRoot, projectName } = createRequire(import.meta.url)('../src/main/sources/ai.js');
 
@@ -94,7 +94,22 @@ test('ai: on the ring, a share is a length, and no two names meet', () => {
   }
 });
 
-test('ai: seven days, today first, each as bright as it was heavy', () => {
+test('on the loop, the same amount is the same length wherever it has turned to, and at rest no two meet', () => {
+  const long = (a, b) => { let n = 0; for (let i = 0; i < 200; i++) { const p = loopAt(a + ((b - a) * i) / 200), q = loopAt(a + ((b - a) * (i + 1)) / 200); n += Math.hypot(p.x - q.x, p.y - q.y); } return n; };
+  const whole = long(...reach(0, 7, 1));
+  for (const [n, most] of [[7, 1], [8, 0.78]]) {
+    assert.ok(wraps(n));
+    for (let turned = 0; turned < 1; turned += 0.1) {
+      const all = Array.from({ length: n }, (_, i) => i - Math.floor((n - 1) / 2) + turned).filter((off) => Math.abs(off) <= (n - 1) / 2).map((off) => reach(off, n, most));
+      for (const [a, b] of all) assert.ok(Math.abs(long(a, b) / whole - most) < 0.005);
+      if (turned) continue;
+      const unrolled = all.map(([a, b]) => { const m = (((a + b) / 2 + 1.5) % 1) - 0.5; return [m - (b - a) / 2, m + (b - a) / 2]; }).sort((a, b) => a[0] - b[0]);
+      unrolled.slice(1).forEach((x, i) => assert.ok(x[0] > unrolled[i][1], `two of ${n} meet`));
+    }
+  }
+});
+
+test('ai: seven days, today first, each as long as it was heavy', () => {
   globalThis.document = { createElement: () => ({ style: { setProperty() {} }, addEventListener() {}, setAttribute() {}, append() {} }) };
   const ai = createAi({ animate() {}, refresh() {} }), days = [0, 5, 10, 0, 20, 40, 10].map((tokens, i) => ({ ts: ago(6 - i), tokens }));
   state.ai = { found: true, days, detail: [], windows: [] };
@@ -102,9 +117,8 @@ test('ai: seven days, today first, each as bright as it was heavy', () => {
   assert.equal(list.length, 7);
   assert.equal(list[0].title, 'Today');
   assert.deepEqual(list.map((d) => d.note), ['10', '40', '20', 'Not used', '10', '5', 'Not used']);
-  const byWeight = (f) => [...list].sort((a, b) => f(b) - f(a)).slice(0, 2).map((d) => d.note);
-  assert.deepEqual(byWeight((d) => d.glow), ['40', '20']);
-  assert.deepEqual(byWeight((d) => d.stars[0].v), ['40', '20']);
+  assert.deepEqual(list.map((d) => d.spans[0][0]), [0.25, 1, 0.5, 0, 0.25, 0.125, 0]);
+  assert.deepEqual(list.map((d) => d.stars[0].v > 0), [true, true, true, false, true, true, false]);
   assert.equal(ai.glance().line, '10 tokens today');
   state.ai = { ...state.ai, windows: [{ label: 'Codex, 7 days', percent: 92, resets: null }] };
   assert.equal(ai.glance().stars[0].text, 'Codex 7-day limit 92% used');

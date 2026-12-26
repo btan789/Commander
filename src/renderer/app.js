@@ -177,7 +177,8 @@ $('controls').append(controls.el);
 const stars = new Map();
 // Beside the upper half of the loop type stands on its star, and beside the lower half it hangs from it, so
 // it always leads away from the arm.
-const lift = (s, tall) => fold((g.loop.cy - s.y) / (g.loop.ry * 0.5)) * (1 - q) * Math.max(0, tall - 27 * g.u);
+// A little lower where what's above it has a length.
+const lift = (s, tall, it) => fold((g.loop.cy - s.y) / (g.loop.ry * 0.5)) * (1 - q) * Math.max(0, tall - 27 * g.u) - (it.spans ? 8 * g.u * fold((s.y - g.loop.cy) / g.loop.ry) : 0);
 function placeItems(placed, n) {
   const seen = new Set();
   innerEl.style.setProperty('--w', `${q > 0.5 ? g.W / 2 - g.page.hw - 54 * g.u : g.W / 2 - g.loop.rx - 30 * g.u}px`);
@@ -198,7 +199,7 @@ function placeItems(placed, n) {
     el.size ||= [el.offsetWidth, el.offsetHeight];
     const s = spot(g, it.off, n, q), top = fold(Math.abs(it.off) * 2 - 0.4); // the one at the top is open in the middle, so its label steps aside
     el.className = `star${it.bright ? ' bright' : ''}${it.loud ? ' loud' : ''}${s.side < 0 ? ' left' : ''}`;
-    el.style.translate = `${s.x}px ${s.y - lift(s, el.size[1])}px`;
+    el.style.translate = `${s.x}px ${s.y - lift(s, el.size[1], it)}px`;
     el.style.opacity = s.alpha * top;
     el.style.visibility = top ? '' : 'hidden';
   }
@@ -211,7 +212,7 @@ function innerBoxes(placed, n) {
   return [wayBox, ...placed.map((it) => {
     const el = stars.get(it.key), s = spot(g, it.off, n, q);
     const [w, tall] = el.size;
-    return { x: s.side > 0 ? s.x + 22 * u : s.x - w, y: s.y - 9 * u - lift(s, tall), w: w - 22 * u, h: tall - 6 * u, hold: s.alpha * fold(Math.abs(it.off) * 2 - 0.4) };
+    return { x: s.side > 0 ? s.x + 22 * u : s.x - w, y: s.y - 9 * u - lift(s, tall, it), w: w - 22 * u, h: tall - 6 * u, hold: s.alpha * fold(Math.abs(it.off) * 2 - 0.4) };
   }), ...dots.map((d) => d.box).filter(Boolean)];
 }
 

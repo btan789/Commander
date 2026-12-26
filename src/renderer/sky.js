@@ -1,6 +1,6 @@
 // Everything that can be pointed at is a star, drawn here in front of the dust, with the lanes between them.
 import { createGalaxy } from './galaxy.js';
-import { ARM, armTurn, project, ringAt, spot } from './orbit.js';
+import { ARM, armTurn, project, reach, ringAt, spot } from './orbit.js';
 
 const TAU = Math.PI * 2;
 export const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -54,7 +54,8 @@ export function createSky(canvas) {
     home.clusters.forEach((c, i) => { areas.set([c.x, c.half, c.glow * (1 + 0.8 * f.heat(`sys:${c.id}`)), ARM.from + armTurn(c.side)], i * 4); });
     const mid = Math.floor(f.pos + 0.5);
     for (const it of f.items) { const k = Math.round(it.off + f.pos) - mid + 5; if (k >= 0 && k < 11) knots[k] = it.glow * (1 + 0.7 * f.heat(`star:${it.key}`)); }
-    dust.draw({ g, moving: f.moving, warming: f.warming, p: go, turn, wide, zoom, door: f.door, pos: f.pos, n: Math.max(1, f.n), q: f.q, knots, areas, boxes: f.boxes, bright: f.reveal * mix(1, 0.5, f.asking), ring: f.ring && { ...f.ring, a: clamp((p - 0.35) / 0.65), grow: mix(0.55, 1, go), spin: f.pos / Math.max(1, f.n) } });
+    const ring = { a: clamp((p - 0.35) / 0.65), grow: mix(0.55, 1, go), spin: f.pos / Math.max(1, f.n) };
+    dust.draw({ g, moving: f.moving, warming: f.warming, p: go, turn, wide, zoom, door: f.door, pos: f.pos, n: Math.max(1, f.n), q: f.q, knots, areas, boxes: f.boxes, bright: f.reveal * mix(1, 0.5, f.asking), ring: f.ring && { ...f.ring, ...ring }, loop: f.items.some((it) => it.spans) && { arcs: spans(f), names: f.ring?.boxes, thread: 0, ...ring } });
 
     ctx.setTransform(f.dpr, 0, 0, f.dpr, 0, 0);
     ctx.clearRect(0, 0, g.W, g.H);
@@ -106,6 +107,14 @@ export function createSky(canvas) {
       const a = f.asking ? mix(1, found || s.now ? 1 : 0.25, f.asking) : 1;
       star(o.x, o.y, s.v + 0.4 * hot + (found ? 0.12 : 0), a * leave, s.now ? RUBY : WHITE);
     }
+  }
+
+  // Things on the loop that have a length. spans: [[how long, how bright]], each over the one before it.
+  function spans(f) {
+    return f.items.flatMap((it) => (it.spans || []).filter(([long]) => long > 0).map(([long, light]) => {
+      const [from, to] = reach(it.off, f.n, long);
+      return { from, to, light: light * (1 + 0.6 * f.heat(`star:${it.key}`)) * spot(g, it.off, f.n, 0).alpha };
+    }));
   }
 
   // The stars on the ring inside the loop.

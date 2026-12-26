@@ -6,7 +6,8 @@
 /* What works is said in white, and what's off in grey. */
 .centre .settings h2 { display: block; margin: 0; padding: 0; max-width: calc(var(--u) * 390); font-size: calc(var(--u) * 38); letter-spacing: -.02em; line-height: 1.06; overflow-wrap: anywhere; color: #a6a6a6; }
 .centre .settings h2.big { color: #fff; }
-.centre .settings h2.quiet { margin-bottom: calc(var(--u) * -12); font-size: calc(var(--u) * 18); font-weight: 560; font-stretch: 100%; letter-spacing: 0; color: #d6d6d6; }
+/* Round a figure, what it is of is named at its own star. */
+.centre .settings h2.quiet { position: absolute; top: calc(var(--u) * -30); font-size: calc(var(--u) * 17); line-height: calc(var(--u) * 23); font-weight: 660; font-stretch: 100%; letter-spacing: 0; color: #fff; }
 .settings .fine { font-size: calc(var(--u) * 15); color: #a6a6a6; }
 .settings .main { font-size: calc(var(--u) * 17); margin: calc(var(--u) * 4) 0; text-align: center; }
 .settings button:disabled { opacity: .5; pointer-events: none; }

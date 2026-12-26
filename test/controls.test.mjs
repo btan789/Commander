@@ -132,10 +132,10 @@ test('settings: a clear first step, then one quiet line, then what is stuck', ()
   assert.equal(settings.items().find((i) => i.key === 'calendar').note, 'Needs permission');
   assert.equal(settings.find(), 'calendar'); // so that is where Settings starts, unless something else was asked for
   assert.equal(settings.find('place'), 'place');
-  // What's connected burns, what's off is dark, and only what is stuck is set large.
+  // What's connected fills its stretch of the ring, what's off or refused leaves it dark, and only what is stuck is set large.
   const at = Object.fromEntries(settings.items().map((i) => [i.key, i]));
-  assert.deepEqual(['mail', 'messages', 'place'].map((k) => [at[k].stars[0].v > 0.5, at[k].glow > 1]), [[true, true], [false, false], [false, false]]);
-  assert.equal(at.messages.glow, 0);
+  assert.deepEqual(['mail', 'messages', 'place'].map((k) => [at[k].stars[0].v > 0.5, at[k].spans[0][0] > 0]), [[true, true], [false, false], [false, false]]);
+  assert.equal(at.calendar.spans[0][0], 0);
   assert.deepEqual(settings.items().filter((i) => i.loud).map((i) => i.key), ['calendar']);
   assert.ok(HOTKEYS['Alt+Space']);
 });

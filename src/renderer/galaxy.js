@@ -1,7 +1,7 @@
 // The dust: about a hundred thousand stars, each with a place on the galaxy and a place on the loop an area
 // opens into. They are scattered once; after that the graphics chip moves them, and nothing is drawn
 // unless something moves.
-import { ARM, armRho, places, ringAt, spot } from './orbit.js';
+import { ARM, armRho, loopAt, places, ringAt, spot } from './orbit.js';
 
 const TAU = Math.PI * 2;
 const ACROSS = 48; // how finely the loop is described to the chip
@@ -69,7 +69,7 @@ function scatter() {
 
 const VERT = `#version 300 es
 in vec4 a; in vec4 b;
-uniform vec2 half_; uniform float dpr, u, turn, wide, fly, zoom, open_, page, pos, count;
+uniform vec2 half_; uniform float dpr, u, turn, wide, fly, zoom, open_, page, pos, count, hush;
 uniform vec4 disc; uniform vec2 door; uniform vec4 area[6]; uniform vec4 path[${ACROSS + 1}]; uniform float knot[11];
 uniform vec4 box[${BOXES}]; uniform float hold[${BOXES}]; uniform int held;
 out float light; out float soft;
@@ -101,7 +101,7 @@ void main() {
       // Around each thing on the loop its dust gathers; between them it thins out.
       float near = floor(off + pos + .5), away = off + pos - near;
       float gather = exp(-away * away * 11.) * knot[int(clamp(near - floor(pos + .5) + 5., 0., 10.))];
-      light *= mix(1., b.y < 40. ? .14 + 1.15 * gather : .85, e);
+      light *= mix(1., b.y < 40. ? .14 * hush + 1.15 * gather : .85, e);
       if (b.z > 30.) light *= 1. - .6 * e;
       // Beside a page the arm keeps close to the edge, and fades where the list stops.
       light *= mix(1., (b.y < 40. ? 1. : .12) * smoothstep(0., .5, count * .5 - abs(off)), page * e);
@@ -122,22 +122,28 @@ precision mediump float;
 in float light; in float soft; uniform float bright; out vec4 c;
 void main() { vec2 d = gl_PointCoord - .5; c = vec4(vec3(light * bright * mix(smoothstep(.56, .3, length(d)), pow(max(0., 1. - 2. * length(d)), 2.), soft)), 1.); }`;
 
-/* ---------- the ring inside the loop ---------- */
+/* ---------- the rings that are measured: one inside the loop, and the loop itself ---------- */
 
 // Its dust is even all the way round, so that the length of a part can be read, with a hard outer edge
 // and a trail towards the middle. Only which of it is lit changes, as its parts change.
-const ROUND = 96, PARTS = 10;
+const ROUND = 96, PARTS = 20, NAMES = 10;
 const RING_VERT = `#version 300 es
 in vec4 a; in vec2 b;
-uniform vec2 half_, mid; uniform float dpr, u, grow, spin, thread; uniform vec4 path[${ROUND + 1}]; uniform vec3 part[${PARTS}]; uniform int parts;
+uniform vec2 half_, mid; uniform float dpr, u, grow, spin, thread, slope, deep; uniform vec4 path[${ROUND + 1}]; uniform vec3 part[${PARTS}]; uniform int parts; uniform vec4 name[${NAMES}]; uniform int names;
 out float light;
 void main() {
   float t = fract(a.x + spin), s = t * ${ROUND}., lit = thread * step(b.y, .22) * .5;
-  for (int i = 0; i < parts; i++) lit = mix(lit, part[i].z, smoothstep(-.0008, .0008, min(t - part[i].x, part[i].y - t)));
+  // A part may run past the top. Its trail thins out at both ends, so each is a crescent.
+  for (int i = 0; i < parts; i++) {
+    float d = fract(t - part[i].x), all = part[i].y - part[i].x, in_ = all > .999 ? .5 : min(d, all - d);
+    lit = mix(lit, part[i].z, smoothstep(-.0008, .0008, in_) * smoothstep(-3., 3., in_ * (1. - in_ / all) * slope + a.y * deep + 3.));
+  }
   vec4 l = mix(path[int(s)], path[int(s) + 1], fract(s));
   // What is faint is also thinner: it has lost its trail and most of its dust.
   light = b.x * lit * step(b.y, .12 + lit * 1.1) * mix(1., smoothstep(-24., -2., a.y), 1. - min(1., lit));
-  vec2 p = mid + (l.xy + normalize(l.zw) * a.y) * u * grow;
+  vec2 p = mid + (l.xy + normalize(l.zw) * a.y * (a.y < 0. ? deep : 1.)) * u * grow;
+  // A trail gives way to a name that reaches into it.
+  for (int i = 0; i < names; i++) { vec2 q = abs(p - name[i].xy) - name[i].zw; light *= smoothstep(3., 14., length(max(q, 0.)) / u); }
   gl_PointSize = a.z * dpr * max(1., u);
   gl_Position = light < .004 ? vec4(2., 2., 2., 1.) : vec4(p / half_ * vec2(1., -1.), 0., 1.);
 }`;
@@ -148,7 +154,7 @@ void main() { c = vec4(vec3(light * smoothstep(.56, .3, length(gl_PointCoord - .
 
 function ringDust() {
   const out = [];
-  for (let i = 0; i < 90000 && out.length < 20000 * 6; i++) {
+  for (let i = 0; i < 180000 && out.length < 38000 * 6; i++) {
     const t = r(), rim = r() < 0.34, d = rim ? bell() * (r() < 0.2 ? 3.4 : 1.5) : -(Math.abs(bell()) ** 1.3) * 22;
     const c = cloud(60 + 9 * Math.cos(t * TAU), 60 + 9 * Math.sin(t * TAU) + d * 0.1);
     if (r() > Math.min(1, ((c - 0.25) * 3.1) ** 2) + (rim ? 0.3 : 0.04)) continue;
@@ -171,24 +177,29 @@ function program(gl, vert, frag) {
 }
 
 let ringStars = null;
-function createRingDust(gl) {
+// along: where t is on it. full: how much of the dust it takes. slope: how fast a part's trail
+// deepens from its ends. deep: how far in it goes.
+function createRingDust(gl, along, { full, slope, deep }) {
   const stars = (ringStars ||= ringDust()), { prog, at } = program(gl, RING_VERT, RING_FRAG), vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, stars, gl.STATIC_DRAW);
   [['a', 4, 0], ['b', 2, 16]].forEach(([n, size, from]) => { const l = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 24, from); });
-  gl.uniform4fv(at('path'), Array.from({ length: ROUND + 1 }, (_, i) => { const { x, y, nx, ny } = ringAt(i / ROUND); return [x, y, nx, ny]; }).flat());
+  gl.uniform4fv(at('path'), Array.from({ length: ROUND + 1 }, (_, i) => { const { x, y, nx, ny } = along(i / ROUND); return [x, y, nx, ny]; }).flat());
   gl.bindVertexArray(null);
-  const parts = new Float32Array(PARTS * 3);
-  // ring: { arcs: [{ from, to, light }], thread, grow, a, spin }
-  return ({ g, ring }, dpr, share) => {
+  const parts = new Float32Array(PARTS * 3), names = new Float32Array(NAMES * 4);
+  // ring: { arcs: [{ from, to, light }], names: [{ x, y, w, h }], thread, grow, a, spin }
+  return (g, ring, dpr, share) => {
     gl.useProgram(prog); gl.bindVertexArray(vao);
-    const full = ring.a * share ** -0.45;
+    const lit = ring.a * share ** -0.45;
     gl.uniform2f(at('half_'), g.W / 2, g.H / 2); gl.uniform2f(at('mid'), 0, g.loop.cy - g.cy);
-    for (const [n, v] of Object.entries({ dpr, u: g.u, grow: ring.grow, spin: ring.spin, thread: 0.42 * ring.thread * full })) gl.uniform1f(at(n), v);
-    ring.arcs.forEach((x, i) => parts.set([x.from, x.to, x.light * full], i * 3));
+    for (const [n, v] of Object.entries({ dpr, u: g.u, grow: ring.grow, spin: ring.spin, slope, deep, thread: 0.42 * ring.thread * lit })) gl.uniform1f(at(n), v);
+    ring.arcs.forEach((x, i) => parts.set([x.from, x.to, x.light * lit], i * 3));
     gl.uniform3fv(at('part'), parts); gl.uniform1i(at('parts'), ring.arcs.length);
-    gl.drawArrays(gl.POINTS, 0, Math.round((stars.length / 6) * share));
+    const clear = (ring.names || []).slice(0, NAMES);
+    clear.forEach((b, i) => names.set([b.x + b.w / 2 - g.cx, b.y + b.h / 2 - g.cy, b.w / 2, b.h / 2], i * 4));
+    gl.uniform4fv(at('name'), names); gl.uniform1i(at('names'), clear.length);
+    gl.drawArrays(gl.POINTS, 0, Math.round((stars.length / 6) * full * share));
     gl.bindVertexArray(null);
   };
 }
@@ -197,13 +208,13 @@ export function createGalaxy(canvas) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power' });
   if (!gl) return { size() {}, draw() {} }; // everything can still be read and used on plain black
   const stars = scatter();
-  let at, prog, ringDraw, dpr = 1, last;
+  let at, prog, ringDraw, loopDraw, dpr = 1, last;
   // A Mac that can't keep up draws fewer stars while they move, a little brighter, and
   // all of them once they have been still for a moment, so that never gets in the way of the next flick.
   let share = 1, slow = 0, resting = 0, before = 0; // before: when the last star moved, or 0 at rest
 
   function load() {
-    ringDraw = null;
+    ringDraw = loopDraw = null;
     ({ prog, at } = program(gl, VERT, FRAG));
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, stars, gl.STATIC_DRAW);
@@ -234,6 +245,7 @@ export function createGalaxy(canvas) {
     set('half_', g.W / 2, g.H / 2); set('dpr', dpr); set('u', g.u); set('disc', R, tilt, Math.cos(lean), Math.sin(lean));
     set('turn', f.turn); set('wide', f.wide); set('fly', f.p); set('zoom', f.zoom); set('open_', f.p); set('door', f.door.x, f.door.y);
     set('page', f.q); set('pos', f.pos); set('count', count); set('bright', f.bright * part ** -0.45);
+    set('hush', f.loop ? 0.75 : 1); // under what's measured, the loop is only a path
     gl.uniform4fv(at('area'), f.areas);
     if (f.p) {
       const p = Array.from({ length: ACROSS + 1 }, (_, i) => spot(g, (i / ACROSS - 0.5) * count, f.n > 9 ? 9 : f.n, f.q));
@@ -250,7 +262,9 @@ export function createGalaxy(canvas) {
     gl.uniform4fv(at('box'), boxes); gl.uniform1fv(at('hold'), holds); gl.uniform1i(at('held'), held.length);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.POINTS, 0, Math.round((stars.length / 8) * part));
-    if (f.ring) { (ringDraw ||= createRingDust(gl))(f, dpr, part); gl.useProgram(prog); }
+    if (f.loop) (loopDraw ||= createRingDust(gl, loopAt, { full: 1, slope: 1300, deep: 1.25 }))(g, f.loop, dpr, part);
+    if (f.ring) (ringDraw ||= createRingDust(gl, ringAt, { full: 0.53, slope: 1100, deep: 1 }))(g, f.ring, dpr, part);
+    if (f.loop || f.ring) gl.useProgram(prog);
   }
   return { draw: (f) => draw(f), size(g, d) { dpr = d; canvas.width = g.W * d; canvas.height = g.H * d; } };
 }

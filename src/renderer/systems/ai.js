@@ -1,5 +1,6 @@
-// AI usage: a day's total is the point in the middle. The last 7 days circle it, today at the top and then
-// back in time, and inside them the day's projects make a ring of their own, each as long as its share.
+// AI usage: a day's total is the point in the middle, and on both rings round it a length is an amount. On the
+// outer one are the last 7 days, today at the top and then back in time, each rising from its star. On the inner
+// one that day's projects share out the whole of it. Point at a project and its part of every day stays lit.
 import { h, fill, time, compact } from '../util.js';
 import { state } from '../state.js';
 import { dateKey, dayTitle, dayHeading } from './day.js';
@@ -35,21 +36,20 @@ export function createAi({ animate, refresh }) {
   const el = h('article', { class: 'usage' }), text = h('div', { class: 'usage-day' });
   el.append(text);
   const ring = createRing({ animate, el });
-  let open = null, looking = null, drawn = ''; // the day at the top, and one being pointed at instead
-  let picked = null, lift = 0; // a project being pointed at, and how far the days have changed to show only it
+  let open = null, drawn = ''; // the day at the top
+  let picked = null, last = null, lift = 0; // a project being pointed at, the last one that was, and how far the rest of each day has dimmed
 
   const week = () => (state.ai?.found ? state.ai.days.map((d, i) => ({ ...d, key: `use:${dateKey(d.ts)}`, projects: state.ai.detail?.[i]?.projects || [], tools: state.ai.detail?.[i]?.tools || [] })).slice(-DAYS).reverse() : []);
   const on = (day, name) => day.projects.find((p) => p.name === name)?.tokens || 0;
 
   function items() {
-    const days = week(), most = Math.max(1, ...days.map((d) => d.tokens)), best = Math.max(1, ...days.map((d) => on(d, picked)));
+    const days = week(), most = Math.max(1, ...days.map((d) => d.tokens));
     return days.map((d) => {
-      // Its star and its dust are as bright as the day was heavy, or as heavy as it was on what's pointed at.
-      const full = d.tokens / most, part = on(d, picked) / best, now = () => full + (part - full) * lift, n = picked ? on(d, picked) : d.tokens;
+      const full = d.tokens / most, n = picked ? on(d, picked) : d.tokens;
       return {
         key: d.key, title: dayTitle(d.ts), note: n ? compact(n) : picked ? 'None' : 'Not used', bright: n > 0,
-        get glow() { return 0.03 + 2 * now(); },
-        stars: [{ key: d.key, at: 0.5, quiet: true, whole: true, get v() { return now() ? 0.16 + 0.56 * now() : 0; } }],
+        glow: 0, get spans() { return [[full, 1 - 0.68 * lift], [lift ? on(d, last) / most : 0, 1]]; },
+        stars: [{ key: d.key, at: 0.5, quiet: true, whole: true, v: n ? 0.5 : 0 }],
       };
     });
   }
@@ -60,13 +60,14 @@ export function createAi({ animate, refresh }) {
     return el;
   }
   function draw() {
-    const days = week(), day = days.find((d) => d.key === looking) || days.find((d) => d.key === open), today = day && day === days[0];
+    const days = week(), day = days.find((d) => d.key === open), today = day && day === days[0];
     const { found, windows } = state.ai || {}, tight = today && fullest(windows);
-    const sig = JSON.stringify(day ? [day, dayHeading(day.ts), tight] : [found, state.errors.ai]);
+    const part = picked && day?.tokens && { name: picked, tokens: on(day, picked), week: days.reduce((n, d) => n + on(d, picked), 0) };
+    const sig = JSON.stringify(day ? [day, dayHeading(day.ts), tight, part] : [found, state.errors.ai]);
     if (sig === drawn) return;
     drawn = sig;
-    text.classList.toggle('bare', !day?.tokens && !(tight?.percent >= CLOSE));
-    fill(text, day ? told(day, today, tight) : blank());
+    fill(text, day && h('h2', { class: 'usage-when' }, dayHeading(day.ts)),
+      h('div', { class: `usage-told${day?.tokens || tight?.percent >= CLOSE ? '' : ' bare'}` }, !day ? blank() : part ? among(part, day) : told(day, today, tight)));
     const worked = (name) => days.filter((d) => on(d, name)).length;
     ring.set((day?.tokens ? shares(day.tokens, day.projects) : []).map((p) => ({
       key: p.key, share: p.share, light: 1, name: p.name, note: compact(p.tokens),
@@ -84,39 +85,40 @@ export function createAi({ animate, refresh }) {
     // A limit about to be reached takes the place of the total: it's what decides what can be done next.
     const lead = close ? h('p', { class: 'usage-total' }, `${Math.round(tight.percent)}%`) : day.tokens ? h('p', { class: 'usage-total' }, used) : h('p', { class: 'usage-none' }, today ? 'Nothing yet' : 'Nothing used');
     return [
-      h('h2', {}, dayHeading(day.ts)), lead,
+      lead,
       close && h('p', { class: 'usage-close' }, h('span', {}, `of the ${limitName(tight)}`), ' ', h('span', {}, limit(tight).replace(/^\d+% /, ''))),
       close ? h('p', { class: 'usage-limit' }, day.tokens ? `${used} tokens today` : 'Nothing used today')
         : day.tokens > 0 && h('p', {}, tools.length > 1 ? `tokens, ${compact(tools[1].tokens)} of them in ${tools[1].tool}` : ['tokens', tools[0] && ` in ${tools[0].tool}`]),
       tight && !close && h('p', { class: 'usage-limit' }, h('span', {}, limitName(tight)), ' ', h('span', {}, limit(tight))),
     ];
   }
+  // One project's part of the day, while it's pointed at.
+  const among = ({ name, tokens, week }, day) => [h('p', { class: 'usage-total' }, compact(tokens)), h('p', {}, h('span', { class: 'usage-name' }, `tokens in ${name}`)),
+    h('p', {}, h('span', {}, `${percent(tokens / day.tokens)} of the day,`), ' ', h('span', {}, `${compact(week)} in 7 days`))];
 
   /* ---------- pointing ---------- */
 
-  ring.onPoint((key) => {
-    if (key) { picked = key; refresh(); }
-    animate('heat picked', lift, key ? 1 : 0, 260, (v) => { lift = v; }, () => { if (!key) { picked = null; refresh(); } });
-  });
-  // Pointing at a day shows it inside, after a moment, so that crossing one on the way elsewhere changes nothing.
-  // Only a pointer that moves counts: days that turn past a resting one are not being pointed at.
   let wait = 0, next = null;
-  function look(key) {
+  ring.onPoint((key) => {
+    next = picked = key; last = key || last; clearTimeout(wait);
+    animate('heat picked', lift, key ? 1 : 0, 260, (v) => { lift = v; });
+    refresh();
+  });
+  // After a moment, so that crossing one on the way elsewhere changes nothing. One that was pressed stays.
+  function pick(key) {
     if (key === next) return;
     next = key;
     clearTimeout(wait);
-    wait = setTimeout(() => { looking = key; if (open) draw(); }, key ? 90 : 160);
+    wait = setTimeout(() => ring.point(key), key ? 90 : 160);
   }
   return {
     id: 'ai', title: 'AI usage', items, centre,
     ring: (g) => ring.draw(g),
     point(e, g) {
-      const day = e?.target.closest?.('.star')?.dataset.key || null, part = e?.target.closest?.('.ring-part')?.dataset.part;
-      look(day);
-      ring.point(day ? null : part || (e && ring.under(g, e.clientX, e.clientY)) || null);
+      const held = el.contains(document.activeElement) ? document.activeElement.dataset.part : null;
+      pick(e?.target.closest?.('.ring-part')?.dataset.part || (e && ring.under(g, e.clientX, e.clientY)) || held || null);
     },
     open(it) {
-      next = looking = null; clearTimeout(wait);
       if (it) return draw();
       drawn = ''; ring.point(null);
     },
