@@ -93,11 +93,10 @@ export function createAi() {
     id: 'ai', title: 'AI usage', items, centre,
     open(it) { if (!it) { drawn = ''; showing = null; } },
     glance() {
-      const a = state.ai, models = (a?.models || []).slice(0, 5), all = models.reduce((n, m) => n + m.tokens, 0) || 1;
+      const a = state.ai, item = `use:${dateKey(Date.now())}`;
       const tight = (a?.windows || []).filter((w) => w.percent >= 85).sort((x, y) => y.percent - x.percent)[0]; // a limit about to be reached is news
       return { weight: tight ? 0.75 : 0.25, line: a?.today ? `${compact(a.today)} tokens today` : a ? 'Nothing used today' : '',
-        stars: [tight && { key: 'ai:limit', item: `use:${dateKey(Date.now())}`, label: `${tight.label}, ${limit(tight)}`, text: `${Math.round(tight.percent)}% of ${tight.label}`, more: limit(tight).replace(/^.*, /, ''), v: 0.9 },
-          ...models.map((m) => ({ key: `ai:${m.model}`, item: `use:${dateKey(Date.now())}`, label: `${modelName(m.model)}, ${compact(m.tokens)} tokens`, v: 0.12 + 0.6 * (m.tokens / all) }))].filter(Boolean) };
+        stars: tight ? [{ key: 'ai:limit', item, label: `${tight.label}, ${limit(tight)}`, text: `${Math.round(tight.percent)}% of ${tight.label}`, more: limit(tight).replace(/^.*, /, ''), v: 0.9 }] : [{ key: item, label: '', v: a?.today ? 0.5 : 0.3 }] };
     },
   };
 }

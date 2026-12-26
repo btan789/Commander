@@ -1,5 +1,5 @@
 // Home: six areas gathered along the arms, and the time in the dark middle.
-// What needs the person now is set large; a quiet area is one small line beside its stars.
+// What needs the person now is set large; a quiet area is one small line beside its star.
 import { h, fill, weatherLine } from './util.js';
 import { state } from './state.js';
 import { along, onArm, project, shore } from './orbit.js';
@@ -23,12 +23,14 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
 
   function make(sys, gl, level) {
     const lead = gl.stars.find((s) => s.text && !s.now), parts = level === 'quiet' && !gl.list ? [] : gl.stars.filter((s) => s.text);
+    // A quiet area is one line and one star: pointing at either is pointing at both.
+    const only = !parts.length && gl.stars[0];
     const press = (s) => ({ 'data-key': s.key, 'aria-label': s.label, onclick: s.run || (() => go(sys.id, s.item || s.key)), ...hoverable(s.key) });
     const rows = parts.map((s) => ({ s, el: h('button', { class: `row${s === lead ? ` ${level}` : ''}${s === lead && s.text.length > 30 ? ' long' : ''}`, ...press(s) }, h('b', {}, s.icon && h('img', { src: s.icon, alt: '' }), s.text), s.more && h('small', {}, s.more)) }));
-    rows.push({ el: h('button', { class: 'name', 'data-key': `sys:${sys.id}`, 'aria-label': `${sys.title}. ${gl.line}`, onclick: () => go(sys.id), ...hoverable(`sys:${sys.id}`) }, h('b', {}, sys.title), ' ', gl.line) });
-    // Stars nobody has written beside can still be pointed at.
-    const loose = gl.stars.filter((s) => !parts.includes(s)).map((s) => ({ s, el: h('button', { class: 'point', tabindex: '-1', ...press(s) }) }));
-    for (const s of gl.stars) labels.set(s.key, s.label);
+    rows.unshift({ el: h('button', { class: 'name', 'data-key': only?.key || `sys:${sys.id}`, 'aria-label': `${sys.title}. ${gl.line}`, onclick: () => go(sys.id), ...hoverable(only?.key || `sys:${sys.id}`) }, h('b', {}, sys.title), ' ', gl.line) });
+    // Unread messages and later events beyond the ones written out: stars that can still be pointed at.
+    const loose = gl.stars.filter((s) => !parts.includes(s)).map((s) => ({ s, el: h('button', { class: 'point', tabindex: '-1', ...press(s), ...(s === only && { onclick: () => go(sys.id) }) }) }));
+    for (const s of gl.stars) labels.set(s.key, s === only || s.label === s.text ? '' : s.label);
     labels.set(`sys:${sys.id}`, '');
     const side = SIDES[sys.id];
     return { id: sys.id, sys, side, level, gl, rows, loose, el: h('div', { class: `system ${side > 0 ? 'right' : 'left'} ${level}`, 'data-heat': `sys:${sys.id}` }, rows.map((r) => r.el), loose.map((l) => l.el)) };
@@ -63,18 +65,19 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
       }
     }
     for (const c of shown) {
-      const { side } = c;
+      const { side, rows: [title, below] } = c;
+      if (below) title.x = side * Math.max(side * title.x, side * below.x); // a name stands straight above what it names
       for (const r of c.rows) {
         r.w = r.el.offsetWidth;
         r.left = cx + r.x - (side < 0 ? r.w : 0);
         r.top = cy + r.y - r.line;
         r.el.style.translate = `${r.left}px ${r.top}px`;
       }
-      // What's written has its star on the edge of the arm. A quiet line has the brightest of its stars.
-      const name = c.rows.at(-1), main = c.rows.length === 1 && [...c.loose].sort((a, b) => b.s.v - a.s.v)[0];
+      // What's written has its star on the edge of the arm. A quiet line has the only one.
+      const name = c.rows[0], main = c.rows.length === 1 && c.loose[0];
       const at = c.rows.filter((r) => r.s || main).map((r) => along(g, r.star, side));
       const from = Math.min(...at, along(g, name.y, side)), to = Math.max(...at, from);
-      const put = (l, o) => { const { x, y } = project(g, o.phi, o.rho); l.el.style.translate = `${cx + x}px ${cy + y}px`; return { ...l.s, ...o }; };
+      const put = (l, o) => { const { x, y } = project(g, o.phi, o.rho); l.el.style.translate = `${cx + x}px ${cy + y}px`; return { ...l.s, ...o, loose: l !== main }; };
       c.stars = main ? [put(main, onArm(from, side))] : c.rows.filter((r) => r.s).map((r, i) => ({ ...r.s, ...onArm(at[i], side) }));
       // The rest have sunk into the dust inside the arm: a few around the middle of it, many in a trail behind.
       const loose = c.loose.filter((l) => l !== main), n = loose.length, step = Math.min(0.075, 1.75 / Math.max(1, n));
@@ -105,7 +108,7 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
     fill(bodies, shown.map((c) => c.el));
     layout(g);
     tick();
-    return { clusters: shown, links: state.links };
+    return { clusters: shown, links: state.links, next: all.find(({ gl }) => gl.next)?.gl.next };
   }
 
   return {

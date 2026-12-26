@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 
 // The page's modules expect a window; the logic under test doesn't use it.
 globalThis.window = {}; globalThis.location = { hash: '#demo' };
-const { plan, detail, forecast, dayStart, dateKey, dayTitle } = await import('../src/renderer/systems/day.js');
+const { clear, plan, detail, forecast, dayStart, dateKey, dayTitle } = await import('../src/renderer/systems/day.js');
 const { shape } = createRequire(import.meta.url)('../src/main/sources/weather.js');
 
 const at = (d, h, m = 0) => new Date(2026, 5, d, h, m).getTime();
@@ -42,6 +42,15 @@ test('day: something past midnight says when it ends, and is only live today', (
   assert.deepEqual([on(3, at(3, 23)).live, on(4, at(3, 23)).live], [true, false]);
   assert.equal(on(4, at(3, 23)).when[0], 'Ends');
   assert.deepEqual([on(3, at(4, 1)).live, on(4, at(4, 1)).live], [false, true]);
+});
+
+test('day: now keeps clear of what is around it, and in order', () => {
+  assert.equal(clear(0.5, []), 0.5);
+  assert.equal(clear(0.5, [0.2, 0.8]), 0.5);
+  assert.equal(clear(0.5, [0.51]), 0.51 - 0.04);
+  assert.equal(clear(0.5, [0.49]), 0.49 + 0.04);
+  const between = clear(0.5, [0.49, 0.54]); // no room for both: halfway
+  assert.ok(between > 0.49 && between < 0.54);
 });
 
 test('day: where and who, in a few words', () => {
@@ -100,4 +109,38 @@ test('weather: seven days, with today’s hours unchanged', () => {
   assert.deepEqual(w.week.map((d) => [d.date, d.high, d.low, d.code]), [['2026-06-03', 17, 8, 2], ['2026-06-04', 13, 4, 61]]); // a day with no forecast is left out
   assert.equal(w.week[1].chance[16], 85);
   assert.equal(w.week[0].chance.length, 24);
+});
+
+test('home: what is counted is what there is a star for, and only what is still to come', async () => {
+  const { state } = await import('../src/renderer/state.js'), { createDay } = await import('../src/renderer/systems/day.js'), { createMessages } = await import('../src/renderer/systems/messages.js');
+  globalThis.document = { createElement: () => ({ style: { setProperty() {} }, addEventListener() {}, setAttribute() {}, append() {} }) };
+  const tick = globalThis.setInterval;
+  globalThis.setInterval = () => {};
+  const day = createDay({ go() {} }), messages = createMessages({ go() {} });
+  globalThis.setInterval = tick;
+  const noon = new Date().setHours(12, 0, 0, 0), hour = 3600000, real = Date.now;
+  Date.now = () => noon;
+  try {
+    const list = [ev('over', noon - 3 * hour, noon - 2 * hour), ev('on', noon - hour, noon + hour), ev('next', noon + 2 * hour, noon + 3 * hour), ev('last', noon + 5 * hour, noon + 6 * hour)];
+    state.calendar = list;
+    let g = day.glance();
+    assert.equal(g.line, '3 left today');
+    assert.deepEqual(g.stars.map((s) => s.key), ['on', 'now', 'next', 'last']); // partway through what's on
+    assert.equal(g.stars[1].text, 'Ends in 1 hr');
+    state.calendar = list.filter((e) => e.id !== 'on');
+    g = day.glance();
+    assert.deepEqual(g.stars.map((s) => s.key), ['now', 'next', 'last']);
+    assert.deepEqual([g.next, g.stars[0].to, g.stars[0].text], ['next', 'next', 'In 2 hr']);
+    // Four senders fit; of more, three are named and the rest keep a star each.
+    const mail = (n) => Array.from({ length: n }, (_, i) => ({ id: `m${i}`, kind: 'mail', from: `P${i}`, subject: 's', text: '', ts: noon - i, unread: true }));
+    state.settings = { mail: true }; state.serviceUnread = { slack: { count: 2, ts: noon - 1.5 } };
+    state.mail = [...mail(3), { ...mail(1)[0], id: 'read', unread: false }];
+    g = messages.glance();
+    assert.equal(g.line, '5 unread');
+    assert.deepEqual(g.stars.map((s) => s.text), ['P0', 'P1', '2 in Slack', 'P2']);
+    state.mail = mail(20);
+    g = messages.glance();
+    assert.equal(g.line, '22 unread');
+    assert.deepEqual([g.stars.length, g.stars.filter((s) => s.text).length], [21, 3]);
+  } finally { Date.now = real; state.serviceUnread = {}; }
 });

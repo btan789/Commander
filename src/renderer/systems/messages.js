@@ -2,7 +2,7 @@ import { h, fill, ago, time, dayName } from '../util.js';
 import { state, call, act, inbox, changed, related, toast } from '../state.js';
 import { SERVICES, unreadFromTitle } from '../services.js';
 import { page } from '../web.js';
-import { relatedRow, brightness } from '../shared.js';
+import { relatedRow } from '../shared.js';
 
 export function createMessages({ go }) {
   const frames = new Map();
@@ -117,14 +117,14 @@ export function createMessages({ go }) {
   return {
     id: 'messages', title: 'Messages', items, centre, open, sync,
     glance() {
-      const all = inbox(), unread = all.filter((m) => m.unread), n = unread.reduce((sum, m) => sum + (state.serviceUnread[m.service]?.count || 1), 0), on = state.settings.mail || state.settings.messages || state.settings.services?.length;
+      const all = inbox(), unread = all.filter((m) => m.unread), count = (m) => state.serviceUnread[m.service]?.count || 1, n = unread.reduce((sum, m) => sum + count(m), 0), on = state.settings.mail || state.settings.messages || state.settings.services?.length;
       const stuck = (state.errors.mail || state.errors.messages) && !all.length;
-      const star = (m, i) => ({ key: m.id, label: `${m.from}: ${m.subject || m.text}`, v: m.unread ? (i ? Math.max(0.24, 0.66 - i * 0.03) : 0.95) : 0.05 + 0.2 * (brightness(m.ts) - 110) / 145,
-        ...(m.unread && i < 3 && { text: m.from, more: i === 0 && (m.subject || m.text) }) });
+      const star = (m, i) => ({ key: m.id, label: `${m.from}: ${m.subject || m.text}`, v: m.unread ? (i ? Math.max(0.24, 0.66 - i * 0.03) : 0.95) : 0.3,
+        ...(m.unread && i < (unread.length > 4 ? 3 : 4) && { text: count(m) > 1 ? `${count(m)} in ${m.from}` : m.from, more: i === 0 && m.kind !== 'service' && (m.subject || m.text) }) });
       return {
         weight: !on ? 0.1 : unread.length ? (Date.now() - unread[0].ts < 3600000 ? 0.8 : 0.65) : 0.25,
         line: !on ? 'Connect your accounts' : unread.length ? `${n} unread` : stuck ? 'Needs permission' : all.length ? 'All caught up' : '',
-        stars: [...unread, ...all.filter((m) => !m.unread)].slice(0, Math.max(9, Math.min(40, unread.length))).map(star),
+        stars: (unread.length ? unread.slice(0, 40) : all.slice(0, 1)).map(star), // what's been read makes no claim on anyone
       };
     },
   };

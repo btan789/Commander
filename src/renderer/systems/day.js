@@ -29,6 +29,12 @@ export const along = (at, from) => {
   return hr < 7 ? 0.03 + (hr / 7) * 0.1 : hr < 22 ? 0.13 + ((hr - 7) / 15) * 0.74 : Math.min(0.97, 0.87 + (hr - 22) * 0.05);
 };
 
+// Now never sits on top of what's about to start, or has just, and never trades places with it.
+export function clear(at, others, room = 0.04) {
+  const low = Math.max(...others.filter((x) => x <= at)) + room, high = Math.min(...others.filter((x) => x > at)) - room;
+  return low > high ? (low + high) / 2 : Math.min(high, Math.max(low, at));
+}
+
 /* ---------- what's on a day ---------- */
 
 // Events in order, all-day ones first, each with the two short lines that say when it is.
@@ -96,12 +102,11 @@ export function createDay({ go }) {
       // Each day is a stretch of the arm, midnight to midnight, and what's on it is a star at its hour.
       const stars = on.map(({ e, whole, past }) => ({ key: e.id, label: `${e.title}, ${time(e.start)}`, at: whole ? 0.5 : along(Math.max(e.start, ts), ts), when: whole || e.start < ts ? '' : bare(e.start), v: past ? 0.3 : today ? 0.8 : 0.42 }));
       if (today) {
-        // Now never sits on top of what's about to start, or has just.
-        let at = along(Date.now(), ts);
-        for (const s of stars) if (!s.quiet && Math.abs(s.at - at) < 0.04) at = s.at + (at < s.at ? -0.04 : 0.04);
-        stars.push({ key: 'now', now: true, at, v: 0.7, quiet: true });
+        const at = clear(along(Date.now(), ts), stars.map((s) => s.at));
+        const next = on.find((r) => r.live) || on.find((r) => !r.past && !r.whole);
+        stars.push({ key: 'now', now: true, to: next?.e.id, at, v: 0.7, quiet: true });
       }
-      return { key, title: w ? `${dayTitle(ts)} ${w.high}°` : dayTitle(ts), note: names, bright: on.length > 0, glow: (0.3 + Math.min(1, on.length * 0.4)) * (1 - i * 0.07), stars, ts };
+      return { key, title: i < 2 ? dayTitle(ts) : dayHeading(ts), aside: w ? `${w.high}°` : '', note: names, bright: on.length > 0, glow: (0.3 + Math.min(1, on.length * 0.4)) * (1 - i * 0.12), stars, ts };
     });
   }
 
@@ -143,7 +148,7 @@ export function createDay({ go }) {
     return day.map((r) => {
       const { e, past, live } = r, more = detail(e);
       const rel = past ? [] : related(e.id).slice(0, 2);
-      return h('li', { class: `ev${past ? ' past' : ''}${live ? ' live' : ''}${r === lead ? ' lead' : ''}${mark?.id === e.id && mark.until > now ? ' found' : ''}`, 'data-id': e.id },
+      return h('li', { class: `ev${past ? ' past' : ''}${live ? ' live' : ''}${r === lead ? ` lead${e.title?.length > 30 ? ' long' : ''}` : ''}${r !== lead && mark?.id === e.id && mark.until > now ? ' found' : ''}`, 'data-id': e.id },
         h('span', { class: 'when' }, h('b', {}, r.when[0]), r.when[1] && h('small', {}, r.when[1]),
           e.join && !past && h('button', { class: r === first ? 'main' : 'join', 'data-key': `join ${e.id}`, 'aria-label': `Join ${e.title}`, onclick: () => act('openUrl', e.join) }, 'Join')),
         h('span', { class: 'about' }, h('b', { title: e.title?.length > 60 && e.title }, e.title || 'No title'), more && h('small', {}, more),
@@ -186,28 +191,28 @@ export function createDay({ go }) {
   return {
     id: 'day', title: 'Day', items, centre, find,
     open(it) { if (!it) { showing = null; drawnList = ''; } },
+    // What's over is over: at home a star is something still to come.
     glance() {
-      const now = Date.now(), list = eventsOn().filter((e) => !e.allDay), ahead = list.filter((e) => e.start > now), live = list.find((e) => e.start <= now && e.end > now);
-      const place = (e) => (e.location || '').split(/\s*\n\s*/).filter((l) => l && !/^https?:/i.test(l))[0];
-      const soon = ahead[0] && ahead[0].start - now;
-      if (!live && !ahead.length) {
-        // Nothing left today: the first thing after it is what's worth knowing.
+      const now = Date.now(), left = eventsOn().filter((e) => !e.allDay && e.end > now), live = left.find((e) => e.start <= now), first = live || left[0];
+      if (!first) {
         const later = (state.calendar || []).filter((e) => !e.allDay && e.start > now).sort((a, b) => a.start - b.start)[0];
-        const line = later ? `${dayName(later.start)} at ${time(later.start)}, ${later.title}` : state.calendar ? 'Nothing coming up' : state.settings.calendar ? '' : 'Connect your calendar';
-        return { weight: 0.15, line, stars: [...list.map((e) => ({ key: e.id, label: e.title, v: 0.05 })), later && { key: later.id, label: later.title, v: 0.45 }].filter(Boolean) };
+        const line = later ? `${dayName(later.start)} at ${time(later.start)}, ${later.title || 'No title'}` : state.calendar ? 'Nothing coming up' : state.settings.calendar ? '' : 'Connect your calendar';
+        return { weight: 0.15, line, next: later?.id, stars: [{ key: later?.id || 'day', label: '', v: later ? 0.45 : 0.3 }] };
       }
-      const from = live || ahead[0], rest = ahead.filter((e) => e !== from);
-      const wait = until(from.start);
-      const stars = list.map((e) => {
-        const s = { key: e.id, label: `${e.title}, ${time(e.start)} to ${time(e.end)}`, v: e.end <= now ? 0.05 : e === from ? 1 : 0.5 };
-        if (e === from) Object.assign(s, { text: e.title || 'No title', more: [live ? `until ${time(e.end)}` : time(e.start), place(e)].filter(Boolean).join(', ') });
-        else if (e === rest[0]) s.text = `${bare(e.start)} ${e.title || 'No title'}`;
-        return s;
-      });
-      // The one ruby star: where the day has got to, just before what comes next.
-      stars.splice(list.indexOf(from), 0, { key: 'now', now: true, label: `It’s ${time(now)}`, text: live ? 'Now' : wait === 'now' ? 'Starting now' : wait.replace(/^i/, 'I'), v: 0.8, item: from.id });
-      const left = ahead.length + (live ? 1 : 0);
-      return { weight: live || soon < 5400000 ? 1 : soon < 4 * 3600000 ? 0.7 : 0.5, line: left > 1 ? `${left} left today` : 'Nothing after that', stars };
+      const place = (first.location || '').split(/\s*\n\s*/).find((l) => l && !/^https?:/i.test(l)), wait = until(first.start), soon = first.start - now;
+      const star = (e, i) => {
+        const title = e.title || 'No title', s = { key: e.id, label: `${title}, ${time(e.start)} to ${time(e.end)}`, v: 0.5 };
+        if (e === first) return { ...s, v: 1, text: title, more: [live ? `Until ${time(e.end)}` : time(e.start), place].filter(Boolean).join(', ') };
+        return i < 2 ? { ...s, text: e.start <= now ? title : `${time(e.start)} ${title}` } : s;
+      };
+      const text = live ? `Ends ${until(live.end)}` : wait === 'now' ? 'Starting now' : wait.replace(/^i/, 'I');
+      // The one ruby star: where the day has got to, before what's next or partway through what's on.
+      const here = { key: 'now', now: true, to: first.id, label: `It’s ${time(now)}`, text, v: 0.8, item: first.id }, rest = left.filter((e) => e !== first);
+      return {
+        weight: soon < 5400000 ? 1 : soon < 4 * 3600000 ? 0.7 : 0.5, next: first.id,
+        line: `${left.length} left today`,
+        stars: [!live && here, star(first), live && here, ...rest.map(star)].filter(Boolean),
+      };
     },
   };
 }

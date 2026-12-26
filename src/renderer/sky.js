@@ -33,11 +33,10 @@ export function createSky(canvas) {
   function lane(place, p, q, warm, a, pulse) {
     const turn = ((q.phi - p.phi + Math.PI * 3) % TAU) - Math.PI, bow = Math.min(0.2, 0.05 + Math.abs(turn) * 0.09), N = 60;
     const at = (t) => place(p.phi + turn * t, Math.max(0.03, mix(p.rho, q.rho, t) - bow * Math.sin(Math.PI * t)));
-    // At rest it is a thread of dust, and a line only while one of its ends is pointed at.
+    // At rest it is a thread, and a line only while one of its ends is pointed at.
     ctx.beginPath();
     for (let i = 0; i <= N; i++) { const o = at(i / N); ctx.lineTo(o.x, o.y); }
-    ctx.setLineDash(warm ? [] : [0, 5 * g.u]);
-    ctx.lineWidth = mix(1.6, 1.8, warm) * g.u; ctx.strokeStyle = `rgb(255 255 255 / ${mix(0.7, 0.95, warm) * a})`;
+    ctx.lineWidth = mix(1, 1.8, warm) * g.u; ctx.strokeStyle = `rgb(255 255 255 / ${mix(0.75, 0.95, warm) * a})`;
     ctx.stroke();
     // A spark runs from what you point at to what it's joined to.
     if (pulse == null) return;
@@ -69,8 +68,25 @@ export function createSky(canvas) {
         if (!a || !b) continue;
         const warm = clamp(Math.max(f.heat(l.a), f.heat(l.b), f.asking && f.lit.has(l.a) && f.lit.has(l.b) ? 0.7 : 0));
         const hush = mix(1, 0.35, f.heat('lines'));
-        lane(place, l.b === f.hot ? b : a, l.b === f.hot ? a : b, warm, leave * mix(calm * hush, 1, warm), l.a === f.hot || l.b === f.hot ? f.pulse : null);
+        // Left alone, only what comes next shows what it's joined to.
+        const rest = (l.a === home.next || l.b === home.next) && !a.loose && !b.loose ? calm * hush : 0;
+        if (!warm && !rest) continue;
+        lane(place, l.b === f.hot ? b : a, l.b === f.hot ? a : b, warm, leave * mix(rest, 1, warm), l.a === f.hot || l.b === f.hot ? f.pulse : null);
       }
+    }
+    // A ruby thread from now to what's next: inside a day, as long as the time there is left.
+    const now = from.get('now'), next = now && from.get(now.to);
+    const day = p ? f.items.find((it) => it.stars?.some((s) => s.now)) : null, at = (key) => day?.stars.find((s) => s.key === key)?.at;
+    const a0 = at('now'), a1 = day && at(day.stars.find((s) => s.now).to), there = a0 != null && a1 != null;
+    const faint = there ? spot(g, day.off, f.n, f.q).alpha * (next ? 1 : clamp((p - 0.3) / 0.7)) : leave;
+    if ((next || there) && faint > 0.02) {
+      ctx.beginPath();
+      for (let i = 0; i <= 16; i++) {
+        const h = next && place(mix(now.phi, next.phi, i / 16), mix(now.rho, next.rho, i / 16)), o = there ? spot(g, day.off + mix(a0, a1, i / 16) - 0.5, f.n, f.q) : h;
+        ctx.lineTo(h ? mix(h.x, o.x, there ? go : 0) : o.x, h ? mix(h.y, o.y, there ? go : 0) : o.y);
+      }
+      ctx.lineCap = 'butt';
+      for (const [w, c] of [[8, '0 0 0'], [2.6, RUBY.join(' ')]]) { ctx.lineWidth = w * g.u; ctx.strokeStyle = `rgb(${c} / ${faint})`; ctx.stroke(); }
     }
     // Stars the open area also shows travel to their new places; the rest fly past.
     const seen = new Set(), come = clamp((p - 0.3) / 0.7);

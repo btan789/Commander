@@ -113,7 +113,7 @@ test('disk sizes as macOS counts them', () => {
   assert.deepEqual(size(1.996e12), { n: '2', unit: 'TB' });
 });
 
-test('settings: a clear first step, then what is connected, then what is stuck', () => {
+test('settings: a clear first step, then one quiet line, then what is stuck', () => {
   globalThis.document = { createElement: () => ({ style: { setProperty() {} }, addEventListener() {}, setAttribute() {}, append() {} }) };
   const settings = createMac({ go() {} });
   state.settings = { services: [], searchEngine: 'google', assistant: 'claude', hotkey: 'Alt+Space' };
@@ -123,7 +123,7 @@ test('settings: a clear first step, then what is connected, then what is stuck',
   assert.ok(settings.items().length <= 9);
   state.settings = { ...state.settings, mail: true, calendar: true, services: ['slack'] };
   state.system = { storage: { total: 500e9, free: 120e9 } };
-  assert.deepEqual(settings.glance().stars.map((s) => s.item), ['mail', 'calendar', 'services']);
+  assert.equal(settings.glance().stars.length, 1); // one line, one star
   assert.equal(settings.glance().line, '120 GB free');
   assert.ok(settings.glance().weight < 0.45 && !settings.glance().stars.some((s) => s.text)); // nothing to do, so one quiet line
   state.errors = { calendar: { code: 'calendar', message: 'x' } };

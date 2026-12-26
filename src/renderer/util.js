@@ -52,12 +52,6 @@ export const modelName = (id) => {
   return s.replace(/^gpt/i, 'GPT');
 };
 
-// New things shine white; they fade to grey as they age.
-export function heat(hours) {
-  const v = Math.round(255 - 140 * Math.min(1, Math.log1p(Math.max(0, hours)) / Math.log1p(168)));
-  return `rgb(${v} ${v} ${v})`;
-}
-
 const WEATHER = [[0, 'clear'], [2, 'partly cloudy'], [3, 'overcast'], [48, 'fog'], [57, 'drizzle'], [67, 'rain'], [77, 'snow'], [82, 'showers'], [86, 'snow showers'], [99, 'thunderstorms']];
 export const sky = (code) => WEATHER.find(([c]) => code <= c)?.[1] || 'clear';
 export function weatherLine(w, hour = new Date().getHours()) {

@@ -198,11 +198,12 @@ export function createMac({ go }) {
 
   function glance() {
     const s = state.settings, disk = state.system?.storage, free = disk && size(disk.free);
-    const on = [...Object.keys(SOURCES).filter((k) => s[k]).map((k) => [k, SOURCES[k].title]), services().length && ['services', 'Chats']].filter(Boolean);
-    const stuck = Object.keys(SOURCES).find(permission), line = free ? `${free.n} ${free.unit} free` : '';
-    if (!on.length) return { weight: 1, line, stars: [{ key: 'set:mail', item: 'mail', label: 'Connect your email', text: 'Connect your email', more: 'Then chats and calendar', v: 1 }] };
-    return { weight: stuck ? 0.9 : 0.15, line,
-      stars: on.map(([k, title]) => ({ key: `set:${k}`, item: k, label: `${title}, ${k === stuck ? 'needs permission' : 'connected'}`, v: k === stuck ? 1 : 0.3, ...(k === stuck && { text: `${title} needs permission`, more: 'See how to allow it' }) })) };
+    const line = free ? `${free.n} ${free.unit} free` : '', on = Object.keys(SOURCES).some((k) => s[k]) || services().length;
+    const star = (item, label, text, more) => [{ key: `set:${item}`, item, label, text, more, v: 1 }];
+    if (!on) return { weight: 1, line, stars: star('mail', 'Connect your email', 'Connect your email', 'Then chats and calendar') };
+    const stuck = Object.keys(SOURCES).find(permission), title = stuck && `${SOURCES[stuck].title} needs permission`;
+    if (stuck) return { weight: 0.9, line, stars: star(stuck, title, title, 'See how to allow it') };
+    return { weight: 0.15, line, stars: [{ key: 'mac', v: 0.3 }] };
   }
 
   return { id: 'mac', title: 'Settings', items, centre, open, glance };

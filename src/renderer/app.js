@@ -90,7 +90,7 @@ function draw() {
   // The middle is always true black: more of it while a search or an area is open.
   const tall = 110 + 150 * asking, middle = { x: g.cx - 160 * g.u, y: g.cy - tall * g.u, w: 320 * g.u, h: (tall + 110) * g.u, hold: homeA };
   if (p > 0.5) Object.assign(middle, { x: g.cx - 205 * g.u, y: g.loop.cy - 180 * g.u, w: 410 * g.u, h: 370 * g.u, hold: innerA });
-  const told = { x: g.cx - 150 * g.u, y: g.cy + 118 * g.u, w: 300 * g.u, h: 30 * g.u, hold: hot && !hot.startsWith('sys:') ? homeA : 0 };
+  const told = { x: g.cx - 150 * g.u, y: g.cy + 118 * g.u, w: 300 * g.u, h: 30 * g.u, hold: home.labels.get(hot) ? homeA : 0 };
   const boxes = [pod, middle, told, ...(sample ? [sample] : []), ...(homeA && turn !== 0 && comingBox ? [{ ...comingBox, hold: homeA * (1 - still_) }] : []),
     ...(p < 1 ? home.boxes().map((b) => ({ ...b, hold: homeA * still_ * (1 - asking) })) : []), ...(p ? innerBoxes(placed, n).map((b) => ({ ...b, hold: b.hold * innerA })) : [])];
   sky.draw({ ...stir(), home: scene, items: placed, n, dpr, p, q, pos: pos + (here ? lean : 0), turn: angle, leaving: away, asking, reveal, door, boxes, heat, hot, lit, pulse });
@@ -137,6 +137,8 @@ function light() {
   lit = new Set([...found, ...(hot ? [hot] : [])]);
   tracing = null;
   for (const l of state.links) if (l.a === hot || l.b === hot) { lit.add(l.a).add(l.b); tracing = hot; }
+  if (hot && hot === scene.next) lit.add('now'); // how long until it belongs to it
+  home.bodies.classList.toggle('tracing', !!tracing);
   for (const el of home.bodies.querySelectorAll('[data-key]')) el.classList.toggle('lit', lit.has(el.dataset.key));
   if (tracing === traced) return;
   traced = tracing;
@@ -145,7 +147,7 @@ function light() {
   if (tracing && !still.matches) animate('pulse', 0, 1, 900, (v) => { pulse = v; }, () => { pulse = null; }, (k) => k);
 }
 
-function tick() { homeBtn.textContent = home.tick(); }
+function tick() { where.textContent = home.tick(); }
 function buildHome() {
   scene = home.build(g);
   if (hot && !home.labels.has(hot)) hot = null;
@@ -155,13 +157,14 @@ function buildHome() {
 
 /* ---------- inside an area ---------- */
 
-const homeBtn = h('button', { class: 'clockhome', 'aria-label': 'Back to home', title: 'Back to home', onclick: () => go('home') });
+const homeBtn = h('button', { class: 'clockhome', onclick: () => go('home') }, 'Home');
 const where = h('div', { class: 'where' });
 const centre = h('div', { class: 'centre' });
 const pages = h('div', { class: 'pages' });
 const around = h('div', { class: 'around' }), over = h('div', { class: 'over' });
 const bar = h('div', { class: 'bar' }); // under a page: whatever the open system puts there
 innerEl.append(centre, where, bar, homeBtn, around, over, pages); // pages last, so Tab reaches everything else before going into one
+innerEl.addEventListener('click', (e) => { if (e.target === innerEl) go('home'); }); // so does the empty sky
 const controls = createControls({ go });
 $('controls').append(controls.el);
 
@@ -180,7 +183,8 @@ function placeItems(placed, n) {
       stars.set(it.key, el);
       around.append(el);
     }
-    if (el.firstChild.textContent !== it.title) { el.firstChild.textContent = it.title; el.size = null; }
+    const name = it.title + (it.aside ? ` ${it.aside}` : '');
+    if (el.firstChild.textContent !== name) { el.firstChild.replaceChildren(it.title, ...(it.aside ? [' ', h('i', {}, it.aside)] : [])); el.size = null; }
     if (el.lastChild.textContent !== (it.note || '')) { el.lastChild.textContent = it.note || ''; el.size = null; }
     // An item can put a small element of its own between its title and note.
     const face = el.childElementCount > 2 ? el.children[1] : null;
@@ -232,7 +236,7 @@ function refreshInner() {
     if (i >= 0 && !running.has('spin')) pos = i;
   }
   pos = clampTo(pos, list.length);
-  where.textContent = here.title;
+  innerEl.setAttribute('aria-label', here.title);
   if (!running.has('spin')) land(); // a turn under way lands by itself
 }
 
@@ -260,7 +264,7 @@ function shape() {
   innerEl.style.setProperty('--u', `${u}px`);
   Object.assign(centre.style, { left: `${cx - 220 * u}px`, top: `${loop.cy - 214 * u}px`, width: `${440 * u}px`, height: `${424 * u}px` });
   Object.assign(pages.style, { left: `${cx - page.hw}px`, top: `${page.cy - page.hh}px`, width: `${page.hw * 2}px`, height: `${page.hh * 2}px` });
-  // The area's name, its own bar and the time, which is the way home, share one line above the controls.
+  // The time, a page's own bar and the way home share one line above the controls.
   const paged = innerEl.classList.contains('paged'), wide = bar.firstChild && paged ? page.hw * 1.44 : 0;
   const line = paged ? (page.cy + page.hh + pod.cy - pod.h / 2) / 2 : loop.cy + loop.ry - 2 * u;
   // With nothing between them, the two are centred as one.

@@ -14,6 +14,3 @@ export function relatedRow(list, go) {
 }
 
 export const disc = (a) => (a.icon ? h('img', { class: 'icon', src: a.icon, alt: '', draggable: 'false' }) : h('span', { class: 'icon disc', 'aria-hidden': 'true' }, a.name[0]));
-
-// New things shine white; they fade to grey over about a week.
-export const brightness = (ts, now = Date.now()) => Math.round(255 - 145 * Math.min(1, Math.log1p(Math.max(0, now - ts) / 3600000) / Math.log1p(168)));

@@ -12,6 +12,7 @@
 .dayview .ev small { display: block; font-size: calc(var(--u) * 14.5); color: #b4b4b4; }
 /* What's on now, or next, is set large. */
 .dayview .ev.lead .about > b { font-size: calc(var(--u) * 35); font-weight: 640; font-stretch: 112%; letter-spacing: -.02em; line-height: 1.04; margin-bottom: calc(var(--u) * 5); }
+.dayview .ev.lead.long .about > b { font-size: calc(var(--u) * 25); letter-spacing: -.01em; line-height: 1.1; padding-top: calc(var(--u) * 5); }
 .dayview .ev.lead .when b { line-height: calc(var(--u) * 40); }
 .dayview .ev .when { text-align: right; white-space: nowrap; }
 .dayview .ev .when b { font-weight: 560; font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 22.1); }
