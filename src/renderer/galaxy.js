@@ -1,7 +1,7 @@
 // The dust: about a hundred thousand stars, each with a place on the galaxy and a place on the loop an area
 // opens into. They are scattered once; after that the graphics chip moves them, and nothing is drawn
 // unless something moves.
-import { ARM, armRho, places, spot } from './orbit.js';
+import { ARM, armRho, places, spot, swept } from './orbit.js';
 
 const TAU = Math.PI * 2;
 const ACROSS = 48; // how finely the loop is described to the chip
@@ -70,7 +70,7 @@ function scatter() {
 const VERT = `#version 300 es
 in vec4 a; in vec4 b;
 uniform vec2 half_; uniform float dpr, u, turn, wide, fly, zoom, open_, page, pos, count;
-uniform vec4 disc; uniform vec2 door; uniform vec4 area[6]; uniform vec4 path[${ACROSS + 1}]; uniform float knot[11];
+uniform vec4 disc; uniform vec2 door; uniform vec4 area[6]; uniform vec4 path[${ACROSS + 1}]; uniform float knot[11]; uniform float along[${ACROSS + 1}];
 uniform vec4 box[${BOXES}]; uniform float hold[${BOXES}]; uniform int held;
 out float light; out float soft;
 void main() {
@@ -96,15 +96,14 @@ void main() {
       float off = mod(b.x * count - pos + count * .5, count) - count * .5;
       float s = clamp((off / count + .5) * ${ACROSS}., 0., ${ACROSS}. - .001);
       vec4 l = mix(path[int(s)], path[int(s) + 1], fract(s));
-      q = b.y < 40. ? l.xy + normalize(l.zw + 1e-5) * b.y * u : normalize(l.xy + 1e-5) * b.y * u;
+      float out_ = abs(s / ${ACROSS}. * 2. - 1.); // beside a page the arm widens as it lets go
+      q = b.y < 40. ? l.xy + normalize(l.zw + 1e-5) * b.y * u * (1. + 5. * page * out_ * out_ * out_ * out_) : normalize(l.xy + 1e-5) * b.y * u;
       light *= mix(1., smoothstep(0., 6., length(l.zw)), e); // at the very bottom the loop can stand still, and would draw a line
       // Around each thing on the loop its dust gathers; between them it thins out.
       float near = floor(off + pos + .5), away = off + pos - near;
       float gather = exp(-away * away * 11.) * knot[int(clamp(near - floor(pos + .5) + 5., 0., 10.))];
-      light *= mix(1., b.y < 40. ? .14 + 1.15 * gather : .85, e);
+      light *= mix(1., b.y < 40. ? mix(.14 + 1.15 * gather, mix(along[int(s)], along[int(s) + 1], fract(s)), page) : mix(.85, .3, page), e);
       if (b.z > 30.) light *= 1. - .6 * e;
-      // Beside a page the arm keeps close to the edge, and fades where the list stops.
-      light *= mix(1., (b.y < 40. ? 1. : .12) * smoothstep(0., .5, count * .5 - abs(off)), page * e);
     }
     p = mix(d, q, e);
   }
@@ -173,8 +172,16 @@ export function createGalaxy(canvas) {
     set('page', f.q); set('pos', f.pos); set('count', count); set('bright', f.bright * part ** -0.45);
     gl.uniform4fv(at('area'), f.areas);
     if (f.p) {
-      const p = Array.from({ length: ACROSS + 1 }, (_, i) => spot(g, (i / ACROSS - 0.5) * count, f.n > 9 ? 9 : f.n, f.q));
+      const p = Array.from({ length: ACROSS + 1 }, (_, i) => spot(g, (i / ACROSS - 0.5) * count, f.n > 9 ? 9 : f.n, 0));
       p[0].x = p[ACROSS].x; p[0].y = p[ACROSS].y;
+      if (f.q) {
+        const lit = p.map((o, i) => {
+          const w = swept(g, (i / ACROSS) * 2 - 1);
+          o.x += (w.x - o.x) * f.q; o.y += (w.y - o.y) * f.q;
+          return f.stars.reduce((sum, s) => sum + s.glow * Math.exp(-(((w.x - s.x) ** 2 + (w.y - s.y) ** 2) / (62 * g.u) ** 2)), 0.8);
+        });
+        gl.uniform1fv(at('along'), lit);
+      }
       for (let i = 0; i <= ACROSS; i++) {
         const m = p[(i + ACROSS - 1) % ACROSS], o = p[(i + 1) % ACROSS];
         path.set([p[i].x - g.cx, p[i].y - g.cy, o.y - m.y, m.x - o.x], i * 4);

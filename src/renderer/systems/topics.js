@@ -44,6 +44,24 @@ export function newest(notes) {
   const plain = block.filter((l) => !isWeb(l));
   return ((plain.length < block.length ? plain[0] : plain.at(-1)) || block[0] || '').slice(0, 140);
 }
+// What each line of the notes is, so something saved from a page reads as one: the words quoted, then the page
+// they came from, then its address. Everything else is just written.
+export function noteLines(lines) {
+  const out = lines.map(() => ({ kind: '' }));
+  for (let from = 0; from < lines.length; from++) {
+    if (!lines[from].trim()) continue;
+    let to = from;
+    while (to + 1 < lines.length && lines[to + 1].trim()) to++;
+    const url = lines[to].trim();
+    if (/^https?:\/\/\S+$/i.test(url)) {
+      out[to] = { kind: 'address', url };
+      if (to > from) out[to - 1] = { kind: 'source', url };
+      if (/^“/.test(lines[from]) && to - from > 1) { for (let i = from; i < to - 1; i++) out[i] = { kind: 'quote', url }; out[to - 1].tied = true; }
+    }
+    from = to;
+  }
+  return out;
+}
 // The address on the line the caret is on.
 export function linkAt(text, caret) {
   const from = text.lastIndexOf('\n', caret - 1) + 1, end = text.indexOf('\n', caret);

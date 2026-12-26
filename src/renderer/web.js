@@ -1,6 +1,7 @@
 // An embedded page, or a stand-in where pages can't be embedded (the browser preview).
 import { h } from './util.js';
 import { canEmbed } from './state.js';
+import { samplePages } from './demo.js';
 
 export function page({ url, name = url, partition, ontitle, onurl, onload, onfail }) {
   if (!canEmbed) return standIn(url, name);
@@ -23,9 +24,7 @@ export function page({ url, name = url, partition, ontitle, onurl, onload, onfai
 function standIn(url, name) {
   let site = '';
   try { site = new URL(url).hostname.replace(/^www\./, ''); } catch { /* only for show */ }
-  return h('div', { class: 'web stand-in' },
-    h('div', { class: 'mock' }, h('small', {}, site), h('strong', {}, name), h('i', { class: 'lines', 'aria-hidden': 'true' })),
-    h('p', {}, 'Live web pages open here in the Mac app.'));
+  return h('div', { class: 'web stand-in' }, h('article', { class: 'scroll' }, h('small', {}, site), h('h2', {}, name), (samplePages[url] || []).map((t) => h('p', {}, t)), h('p', { class: 'only' }, 'Live web pages open here in the Mac app.')));
 }
 
 // The text someone has selected in a page. A page that is stuck must not hold things up.

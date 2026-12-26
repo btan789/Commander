@@ -78,11 +78,6 @@ input::placeholder, textarea::placeholder { color: #8c8c8c; opacity: 1; }
 
 #home .system :focus-visible { outline-offset: 1px; }
 
-/* While the controls are up, what they rise over steps back. */
-:is(.bodies, .centre, .around, .over, .where, .clockhome) { transition: filter .25s; }
-:is(#home, #inner):has(~ #controls .open) :is(.core, .centre) { filter: opacity(0); }
-:is(#home, #inner):has(~ #controls .open) :is(.bodies, .around, .over, .where, .clockhome) { filter: opacity(0); }
-
 /* Inside an area: read in the middle, with everything else along the arm around it. */
 .centre { position: absolute; }
 .paged .centre { visibility: hidden; }

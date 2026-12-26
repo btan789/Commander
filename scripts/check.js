@@ -55,7 +55,7 @@ app.whenReady().then(async () => {
     // What's selected in the page goes to the notes in one click.
     await page.executeJavaScript(`getSelection().selectAllChildren(document.querySelector('h1')); String(getSelection())`);
     await js(`document.querySelector('.seeking .main').click()`);
-    await until(() => js(`/github\\.com\\/electron/.test(document.querySelector('.pad textarea').value)`), 'not in the notes');
+    await until(() => js(`/github\\.com\\/electron/.test(document.querySelector('.pad-text').textContent)`), 'not in the notes');
     await wait(900);
     await shot('research');
     return { ...r, notes: await js(`document.querySelector('.star[data-key^="notes:"] small').textContent`) };

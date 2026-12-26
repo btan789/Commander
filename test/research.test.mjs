@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addNote, brief, clipping, host, isWeb, latestTopic, linkAt, nameFor, neighbour, newest, passing, searched, split, tidy, whyNot } from '../src/renderer/systems/topics.js';
+import { addNote, brief, clipping, host, isWeb, latestTopic, linkAt, nameFor, neighbour, newest, noteLines, passing, searched, split, tidy, whyNot } from '../src/renderer/systems/topics.js';
 
 test('pages get short, plain names', () => {
   assert.equal(tidy('PICA vs cork - Google Search'), 'PICA vs cork');
@@ -92,4 +92,15 @@ test('closing a page turns to the next one, or the one before at the end', () =>
 test('says why a page did not open without codes', () => {
   for (const code of [-106, -105, -118, -102, -201, -999, 'gone']) assert.doesNotMatch(whyNot(code, 'https://www.example.com/x'), /ERR|-\d|www/);
   assert.match(whyNot(-105, 'https://exmaple.com'), /no site at exmaple\.com/);
+});
+
+test('what was saved from a page reads as one: its words, the page, its address', () => {
+  const page = { url: 'https://example.com/a', title: 'Example' };
+  const kinds = (notes) => noteLines(notes.split('\n')).map((l) => l.kind);
+  assert.deepEqual(kinds(addNote('mine\n“just said”', clipping(page, 'one\ntwo'))), ['', '', '', 'quote', 'quote', 'source', 'address', '']);
+  assert.deepEqual(kinds(clipping(page, '')), ['source', 'address']);
+  assert.deepEqual(kinds('see https://example.com/a for more\n\n“said”\nby someone'), ['', '', '', '']);
+  assert.deepEqual(kinds(''), ['']);
+  const [, , source] = noteLines(clipping(page, 'one\ntwo').split('\n'));
+  assert.deepEqual(source, { kind: 'source', url: page.url, tied: true });
 });

@@ -1,88 +1,109 @@
-/* The controls below the middle. #controls is placed by app.js at the bottom centre of the pod; things grow up from it.
-   The only thing with a shape of its own, so it can't be mistaken for the galaxy. */
+/* The controls below the middle. #controls is placed by app.js at the bottom centre of the pod; things rise from it.
+   They have a solid black ground of their own, so they can stand in front of the galaxy, an area or a web page. */
 #controls { --u: 1px; position: fixed; width: 0; height: 0; z-index: 4; }
-.pod { --grow: .38s cubic-bezier(.25, 1.25, .45, 1); --ink: #fff; --ground: #1a1a1a; --quiet: #333; position: absolute; bottom: 0; left: 0; transform: translateX(-50%); transform-origin: 50% 100%; overflow: hidden; border-radius: calc(var(--u) * 20); background: var(--ground); color: var(--ink); font-size: calc(var(--u) * 15); box-shadow: 0 0 0 calc(var(--u) * 5) rgb(0 0 0 / 0);
-  transition: width var(--grow), height var(--grow), border-radius .3s, scale .28s var(--swell), box-shadow .25s, opacity .2s; }
-.pod:not(.open):hover { scale: 1.05; --ground: #2a2a2a; }
-.pod.open { border-radius: calc(var(--u) * 38); box-shadow: 0 0 0 calc(var(--u) * 6) #000, 0 calc(var(--u) * 10) calc(var(--u) * 70) calc(var(--u) * 10) rgb(0 0 0 / .8); }
-.pod:not(.open) { transition-duration: .26s, .26s, .3s, .28s, .25s, .2s; transition-timing-function: cubic-bezier(.3, 0, .2, 1), cubic-bezier(.3, 0, .2, 1), ease, var(--swell), ease, ease; }
-.pod svg { display: block; width: calc(var(--u) * 24); height: calc(var(--u) * 24); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.pod { --grow: .38s cubic-bezier(.2, 1.1, .4, 1); position: absolute; bottom: calc(var(--u) * -4); left: 0; width: calc(var(--u) * 760); height: calc(var(--u) * 46); transform: translateX(-50%); color: #fff; font-size: calc(var(--u) * 15); pointer-events: none; transition: width var(--grow), height var(--grow); }
+.pod.open { height: calc(var(--u) * 226); }
+.pod:not(.open) { --grow: .24s cubic-bezier(.3, 0, .2, 1); }
+.pod svg { display: block; width: calc(var(--u) * 22); height: calc(var(--u) * 22); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
 .pod .solid { fill: currentColor; stroke-width: 1.4; }
 .pod button { text-align: center; }
-.pod :focus-visible { outline-color: var(--ink); border-radius: calc(var(--u) * 20); }
+.pod :is(button, .pod-ground), .pod.open .pod-grab { pointer-events: auto; }
+.pod.asks .all button, .pod.asks .pod-grab { pointer-events: none; }
+.pod > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pod-ground { fill: #000; stroke: none; }
 
-.pod .glance { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: max-content; height: calc(var(--u) * 40); display: flex; align-items: center; gap: calc(var(--u) * 20); padding: 0 calc(var(--u) * 22); font-weight: 640; white-space: nowrap; }
-.pod .glance:focus-visible { outline-offset: calc(var(--u) * -5); }
+/* The arc: a thin line, bright and dusted with stars as far as the volume goes, with a star where it ends. */
+.pod-rim { position: absolute; left: calc(var(--u) * 16); right: calc(var(--u) * 16); top: calc(var(--u) * 5); height: calc(var(--u) * 9); transition: left var(--grow), right var(--grow), top var(--grow), height var(--grow), opacity .2s; }
+.pod.open .pod-rim { left: calc(var(--u) * 60); right: calc(var(--u) * 60); top: calc(var(--u) * 21); height: calc(var(--u) * 96); }
+.pod-rim > svg { width: 100%; height: 100%; }
+.pod-rim path { vector-effect: non-scaling-stroke; }
+.pod-track { stroke: #6a6a6a; stroke-width: calc(var(--u) * 1.25); }
+.pod-lit { stroke: #fff; stroke-width: calc(var(--u) * 2.25); }
+.pod-dust { stroke: #fff; stroke-width: calc(var(--u) * 1.2); opacity: 0; transition: opacity .3s; }
+.pod.open .pod-dust { opacity: .75; }
+.pod-grab { stroke: transparent; stroke-width: calc(var(--u) * 38); stroke-linecap: butt; }
+.pod-rim i { position: absolute; width: calc(var(--u) * 9); height: calc(var(--u) * 9); margin: calc(var(--u) * -4.5); border-radius: 50%; background: #fff; box-shadow: 0 0 0 calc(var(--u) * 2.5) #000, 0 0 calc(var(--u) * 14) calc(var(--u) * 3) rgb(255 255 255 / .3); pointer-events: none; transition: scale .28s var(--swell); }
+.pod.open .pod-rim i { scale: 1.5; }
+.pod.open .pod-rim:has(.pod-grab:hover) i { scale: 1.9; }
+.pod-rim.muted .pod-lit { stroke: #8a8a8a; stroke-dasharray: 1 6; }
+.pod-rim.muted i { background: #8a8a8a; box-shadow: 0 0 0 calc(var(--u) * 2.5) #000; }
+.pod.open .pod-rim.muted .pod-dust { opacity: 0; }
+.pod.asks .pod-rim { opacity: .25; }
+/* The slider itself is for the keyboard and for screen readers. */
+.pod input { position: absolute; inset: calc(var(--u) * 21) calc(var(--u) * 60) auto; width: auto; margin: 0; opacity: 0; pointer-events: none; }
+.pod:has(input:focus-visible) .pod-rim i { outline: calc(var(--u) * 1.5) solid #fff; outline-offset: calc(var(--u) * 3); }
+
+.pod .glance { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: max-content; height: calc(var(--u) * 34); display: flex; align-items: center; gap: calc(var(--u) * 20); padding: 0 calc(var(--u) * 26); font-weight: 600; white-space: nowrap; }
+.pod .glance:focus-visible { outline-offset: calc(var(--u) * -3); }
 .pod .bit { display: flex; align-items: center; gap: calc(var(--u) * 7); }
-.pod .glance svg { width: calc(var(--u) * 22); height: calc(var(--u) * 22); }
+.pod .glance svg { width: calc(var(--u) * 20); height: calc(var(--u) * 20); }
+.pod.open .glance > :not(:has(.more)) { display: none; }
 .pod .faint path:not(:first-child) { opacity: .3; }
 .pod .i-shell { stroke-width: 1.7; }
 .pod .i-charge { stroke: none; transform-origin: 4.8px 0; transition: transform .4s; }
 .pod .i-bolt { stroke-width: .6; }
-.pod .i-gap { stroke: var(--ground); }
-.pod .more { display: none; font-weight: 500; color: #b8b8b8; }
+.pod .i-gap { stroke: #000; }
+.pod .ball .i-gap { stroke: #242424; }
+.pod .more { display: none; font-weight: 440; color: #b4b4b4; }
 .pod.open .more { display: inline; }
 
-.pod .panel { position: absolute; bottom: calc(var(--u) * 40); left: 50%; width: calc(var(--u) * 476); margin-left: calc(var(--u) * -238); padding: calc(var(--u) * 24) calc(var(--u) * 26) calc(var(--u) * 6); opacity: 0; transform: translateY(calc(var(--u) * 26)); transition: opacity .16s, transform .3s; }
-.pod.open .panel { opacity: 1; transform: none; transition: opacity .24s .03s, transform .42s cubic-bezier(.25, 1.3, .45, 1); }
-.pod .all { display: grid; gap: calc(var(--u) * 14); transition: opacity .2s; }
+.pod .panel { position: absolute; bottom: 0; left: 50%; width: calc(var(--u) * 760); height: calc(var(--u) * 226); margin-left: calc(var(--u) * -380); opacity: 0; transform: translateY(calc(var(--u) * 20)); visibility: hidden; transition: opacity .12s, transform .24s, visibility 0s .12s; }
+.pod.open .panel { opacity: 1; transform: none; visibility: visible; transition: opacity .22s .14s, transform .38s cubic-bezier(.2, 1.1, .4, 1); }
+.pod .all { position: absolute; inset: 0; transition: opacity .2s; }
 .pod.asks .all { opacity: 0; }
-.pod small { font-size: calc(var(--u) * 14); color: #b8b8b8; }
-.pod b { font-weight: 660; }
-
-.pod .ball { display: grid; place-items: center; flex: none; width: calc(var(--u) * 48); height: calc(var(--u) * 48); border-radius: 50%; background: var(--quiet); transition: background .2s, color .2s, box-shadow .2s, transform .28s var(--swell); }
-.pod .ball:focus-visible { border-radius: 50%; }
-.pod .ball.small { width: calc(var(--u) * 40); height: calc(var(--u) * 40); }
-.pod .ball.on, .pod [aria-pressed=true] .ball { background: var(--ink); color: var(--ground); }
-.pod button.ball:hover, .pod .round:hover .ball { transform: scale(1.09); box-shadow: 0 calc(var(--u) * 5) calc(var(--u) * 16) rgb(0 0 0 / .5); }
-.pod button.ball:active, .pod .round:active .ball { transform: scale(.94); }
+.pod button { transition: color .2s, opacity .2s; }
 .pod button:disabled { opacity: .45; pointer-events: none; }
-.pod .pill { height: calc(var(--u) * 36); padding: 0 calc(var(--u) * 16); border-radius: calc(var(--u) * 18); background: var(--quiet); font-weight: 600; white-space: nowrap; flex: none; transition: background .2s, color .2s, transform .28s var(--swell); }
-.pod .pill:hover { background: var(--ink); color: var(--ground); transform: scale(1.04); }
-.pod .pill:active { transform: scale(.97); }
 
-.pod .music { display: flex; align-items: center; gap: calc(var(--u) * 8); }
-.pod .song { flex: 1; padding: 0 calc(var(--u) * 6); line-height: 1.25; }
-.pod .song b, .pod .song small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pod .song b { font-size: calc(var(--u) * 18); font-weight: 700; }
-.pod .beat { flex: none; width: calc(var(--u) * 48); height: calc(var(--u) * 48); border-radius: 50%; background: var(--ink); display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 3.5); }
-.pod .beat i { width: calc(var(--u) * 4); height: calc(var(--u) * 18); border-radius: calc(var(--u) * 2); background: var(--ground); transform: scaleY(.24); transition: transform .3s, background .3s; }
-.pod .live .beat i { background: var(--ground); animation: beat .9s ease-in-out infinite alternate; }
-.pod .live .beat i:nth-child(2) { animation-duration: .62s; animation-delay: -.3s; }
-.pod .live .beat i:nth-child(3) { animation-duration: .76s; animation-delay: -.5s; }
-.pod:not(.open) .beat i { animation: none; }
-@keyframes beat { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
+/* At the arc's two feet: silence, and how loud. */
+.pod-mute { position: absolute; left: calc(var(--u) * 26); top: calc(var(--u) * 126); width: calc(var(--u) * 34); height: calc(var(--u) * 34); display: grid; place-items: center; border-radius: 50%; }
+.pod-mute:hover { background: #2c2c2c; }
+.pod-heard { position: absolute; right: calc(var(--u) * 42); top: calc(var(--u) * 132); width: calc(var(--u) * 64); margin-right: calc(var(--u) * -32); text-align: center; font-weight: 600; line-height: calc(var(--u) * 20); }
 
-.pod .sound { display: flex; align-items: center; gap: calc(var(--u) * 12); }
-.pod input[type=range] { --t: calc(var(--u) * 40); appearance: none; flex: 1; width: auto; height: var(--t); margin: 0; border-radius: calc(var(--t) / 2); background: linear-gradient(var(--ink) 0 0) 0 / calc(var(--t) / 2 + (100% - var(--t)) * var(--v, 0)) 100% no-repeat var(--quiet); transition: background-color .2s; }
-.pod input[type=range]:hover { background-color: #404040; }
-.pod input[type=range]::-webkit-slider-thumb { appearance: none; width: var(--t); height: var(--t); border-radius: 50%; background: radial-gradient(circle, var(--ground) 0 28%, var(--ink) 31%); transition: background .2s; }
-.pod input[type=range]:is(:hover, :active)::-webkit-slider-thumb { background: radial-gradient(circle, var(--ground) 0 38%, var(--ink) 41%); }
-.pod input[type=range].muted { opacity: .4; }
-.pod .own { color: #b8b8b8; }
+.pod .ball { display: grid; place-items: center; flex: none; width: calc(var(--u) * 42); height: calc(var(--u) * 42); border-radius: 50%; transition: background .2s, color .2s, transform .28s var(--swell); }
+.pod :is(.ball, .pod-mute):focus-visible { border-radius: 50%; }
+.pod-side:not(.pod-screen) .ball, .pod [aria-pressed] .ball { background: #242424; }
+.pod [aria-pressed=true] .ball { background: #fff; color: #000; }
+.pod :is(button.ball, .round):hover .ball, .pod button.ball:hover { transform: scale(1.1); }
+.pod button.ball:hover, .pod .round:not([aria-pressed]):hover .ball { background: #2c2c2c; }
+.pod [aria-pressed=false]:hover .ball { background: #3a3a3a; }
+.pod button.ball:active, .pod .round:active .ball { transform: scale(.94); }
 
-.pod .rounds { display: flex; gap: calc(var(--u) * 8); margin: calc(var(--u) * 4) calc(var(--u) * -4) 0; }
-.pod .round { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; line-height: 1.3; border-radius: calc(var(--u) * 16); }
-.pod .round .ball { width: calc(var(--u) * 62); height: calc(var(--u) * 62); margin-bottom: calc(var(--u) * 7); }
-.pod .round .ball svg { width: calc(var(--u) * 28); height: calc(var(--u) * 28); }
-.pod .round b, .pod .round small { font-size: calc(var(--u) * 14); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pod .music { position: absolute; left: 50%; top: calc(var(--u) * 46); width: calc(var(--u) * 340); margin-left: calc(var(--u) * -170); text-align: center; }
+.pod .song :is(b, small) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pod .song b { font-size: calc(var(--u) * 21); font-weight: 640; font-stretch: 110%; letter-spacing: -.01em; line-height: 1.25; }
+.pod .song small { font-size: calc(var(--u) * 15); line-height: 1.35; color: #b4b4b4; }
+.pod .two { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 6); }
+.pod .music .two { margin-top: calc(var(--u) * 14); height: calc(var(--u) * 54); }
+.pod .pod-play { width: calc(var(--u) * 54); height: calc(var(--u) * 54); }
+.pod .pod-play svg { width: calc(var(--u) * 36); height: calc(var(--u) * 36); }
+.pod .pill { height: calc(var(--u) * 36); padding: 0 calc(var(--u) * 17); border-radius: calc(var(--u) * 18); background: #242424; font-weight: 600; white-space: nowrap; flex: none; transition: background .2s, transform .28s var(--swell); }
+.pod .pill:hover { background: #3a3a3a; transform: scale(1.04); }
 
-.pod .light { display: flex; gap: calc(var(--u) * 3); }
-.pod .light button { flex: 1; height: calc(var(--u) * 40); display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 9); background: var(--quiet); font-weight: 600; transition: background .2s, color .2s, transform .28s var(--swell); }
-.pod .light button:first-child { border-radius: calc(var(--u) * 20) calc(var(--u) * 6) calc(var(--u) * 6) calc(var(--u) * 20); }
-.pod .light button:last-child { border-radius: calc(var(--u) * 6) calc(var(--u) * 20) calc(var(--u) * 20) calc(var(--u) * 6); }
-.pod .light button:hover { background: var(--ink); color: var(--ground); }
-.pod .light button:active { transform: scale(.98); }
-.pod .light svg { width: calc(var(--u) * 21); height: calc(var(--u) * 21); }
-.pod .power { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 8); }
-.pod .power .pill { padding: 0; }
-.pod .sorry { text-align: center; padding: calc(var(--u) * 6) 0 calc(var(--u) * 10); }
+/* Three either side of the music, hanging lower towards the ends as the arc does. */
+.pod-side { position: absolute; left: calc(var(--u) * 61); top: calc(var(--u) * 94); display: flex; }
+.pod-screen { left: auto; right: calc(var(--u) * 61); }
+.pod .round { width: calc(var(--u) * 82); display: flex; flex-direction: column; align-items: center; font-size: calc(var(--u) * 13.5); line-height: calc(var(--u) * 17); color: #dcdcdc; }
+.pod .round:hover { color: #fff; }
+.pod .round:is(.pod-side > :nth-child(2)) { margin-top: calc(var(--u) * 9); }
+.pod .round:is(.pod-side:not(.pod-screen) > :first-child, .pod-screen > :last-child) { margin-top: calc(var(--u) * 24); }
+.pod .round .ball { margin-bottom: calc(var(--u) * 5); }
+.pod .round small { max-width: calc(100% - var(--u) * 4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: inherit; color: #a6a6a6; }
 
-.pod .asking-first { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 10); padding: 0 calc(var(--u) * 44); text-align: center; visibility: hidden; opacity: 0; transform: scale(.94); transition: opacity .2s, transform .3s var(--swell), visibility 0s .2s; }
-.pod.asks .asking-first { visibility: visible; opacity: 1; transform: none; transition: opacity .2s .08s, transform .34s var(--swell) .08s; }
-.pod h3 { font-size: calc(var(--u) * 27); font-weight: 720; letter-spacing: -.015em; line-height: 1.12; text-wrap: balance; }
-.pod .asking-first p { color: #d6d6d6; font-size: calc(var(--u) * 16); line-height: 1.4; text-wrap: balance; }
-.pod .two { display: flex; gap: calc(var(--u) * 10); margin-top: calc(var(--u) * 10); }
-.pod .two button { height: calc(var(--u) * 42); padding: 0 calc(var(--u) * 20); border-radius: calc(var(--u) * 21); font-size: calc(var(--u) * 16); }
-/* A message is white too, so it moves up out of the way while the controls are open. */
+/* Leaving, in plain words either side of the battery, which stays where the pointer already is. */
+.pod-power { position: absolute; bottom: 0; right: calc(50% + var(--u) * 112); height: calc(var(--u) * 34); display: flex; }
+.pod-end { right: auto; left: calc(50% + var(--u) * 112); }
+.pod-word { padding: 0 calc(var(--u) * 11); color: #b4b4b4; white-space: nowrap; text-decoration: underline transparent calc(var(--u) * 1.5); text-underline-offset: .2em; }
+.pod .pod-word { transition: color .2s, text-decoration-color .2s; }
+.pod-word:hover { color: #fff; text-decoration-color: #fff; }
+.pod .sorry { position: absolute; left: 25%; right: 25%; top: 45%; text-align: center; }
+
+.pod .asking-first { position: absolute; inset: calc(var(--u) * 34) calc(var(--u) * 150) calc(var(--u) * 12); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 6); text-align: center; visibility: hidden; opacity: 0; transition: opacity .2s, visibility 0s .2s; }
+.pod.asks .asking-first { visibility: visible; opacity: 1; transition: opacity .2s .08s; }
+.pod.asks .glance { visibility: hidden; }
+.pod h3 { font-size: calc(var(--u) * 27); font-weight: 640; font-stretch: 112%; letter-spacing: -.015em; line-height: 1.12; text-wrap: balance; }
+.pod .asking-first p { color: #d6d6d6; font-size: calc(var(--u) * 15.5); line-height: 1.35; text-wrap: balance; }
+.pod .asking-first .two { gap: calc(var(--u) * 10); margin-top: calc(var(--u) * 8); }
+.pod .asking-first .two button { height: calc(var(--u) * 38); padding: 0 calc(var(--u) * 19); border-radius: calc(var(--u) * 19); }
+.pod-under { filter: opacity(0); }
+/* A message moves up out of the way while the controls are open. */
 body:has(.pod.open) #toast { bottom: auto; top: 14vh; }

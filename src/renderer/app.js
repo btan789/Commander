@@ -174,7 +174,7 @@ const stars = new Map();
 const lift = (s, tall) => fold((g.loop.cy - s.y) / (g.loop.ry * 0.5)) * (1 - q) * Math.max(0, tall - 27 * g.u);
 function placeItems(placed, n) {
   const seen = new Set();
-  innerEl.style.setProperty('--w', `${q > 0.5 ? g.W / 2 - g.page.hw - 54 * g.u : g.W / 2 - g.loop.rx - 30 * g.u}px`);
+  innerEl.style.setProperty('--w', `${q > 0.5 ? g.page.room : g.W / 2 - g.loop.rx - 30 * g.u}px`);
   for (const it of placed) {
     seen.add(it.key);
     let el = stars.get(it.key);
@@ -264,16 +264,13 @@ function shape() {
   innerEl.style.setProperty('--u', `${u}px`);
   Object.assign(centre.style, { left: `${cx - 220 * u}px`, top: `${loop.cy - 214 * u}px`, width: `${440 * u}px`, height: `${424 * u}px` });
   Object.assign(pages.style, { left: `${cx - page.hw}px`, top: `${page.cy - page.hh}px`, width: `${page.hw * 2}px`, height: `${page.hh * 2}px` });
-  // The time, a page's own bar and the way home share one line above the controls.
-  const paged = innerEl.classList.contains('paged'), wide = bar.firstChild && paged ? page.hw * 1.44 : 0;
+  // The time and the way home are always in the middle, below what's open; a page's own bar runs either side of them.
+  const paged = innerEl.classList.contains('paged'), across = where.offsetWidth + homeBtn.offsetWidth + 10 * u, wide = bar.firstChild && paged ? page.hw * 2 : across;
   const line = paged ? (page.cy + page.hh + pod.cy - pod.h / 2) / 2 : loop.cy + loop.ry - 2 * u;
-  // With nothing between them, the two are centred as one.
-  const slide = wide ? 0 : (homeBtn.offsetWidth - where.offsetWidth) / 2;
-  Object.assign(where.style, { left: `${cx - wide / 2 - 10 * u - slide}px`, top: `${line}px` });
-  Object.assign(homeBtn.style, { left: `${cx + wide / 2 - slide + (wide ? 12 * u : 0)}px`, top: `${line}px` });
+  Object.assign(where.style, { left: `${cx - across / 2 + where.offsetWidth}px`, top: `${line}px` });
+  Object.assign(homeBtn.style, { left: `${cx + across / 2 - homeBtn.offsetWidth}px`, top: `${line}px` });
   Object.assign(bar.style, { left: `${cx - wide / 2}px`, top: `${line}px`, width: `${wide}px` });
-  const across = wide + where.offsetWidth + homeBtn.offsetWidth + 10 * u;
-  Object.assign(wayBox, { x: cx - across / 2, y: line - 16 * u, w: across, h: 32 * u });
+  Object.assign(wayBox, { x: cx - wide / 2, y: line - 16 * u, w: wide, h: 32 * u });
 }
 
 function spinTo(key) {
