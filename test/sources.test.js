@@ -91,9 +91,8 @@ test('ai: counts each reply once, and Codex by difference', async () => {
   const count = (input, cached, output) => JSON.stringify({ timestamp: iso(now - 500), type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: { input_tokens: input, cached_input_tokens: cached, output_tokens: output } }, rate_limits: { primary: { used_percent: 12, window_minutes: 300, resets_at: now / 1000 + 60 } } } });
   fs.writeFileSync(path.join(c, 'r.jsonl'), [JSON.stringify({ type: 'turn_context', payload: { model: 'gpt-x' } }), count(100, 40, 10), count(100, 40, 10), count(300, 140, 30)].join('\n'));
   const r = await getAi({ home, now });
-  assert.deepEqual(r.models.map((m) => [m.model, m.tokens]), [['gpt-x', 190], ['claude-opus-9-1', 160]]);
-  assert.equal(r.today, 350);
-  assert.equal(r.cachedToday, 5140);
+  assert.deepEqual(r.detail.at(-1).tools, [{ tool: 'Codex', tokens: 190 }, { tool: 'Claude Code', tokens: 160 }]);
+  assert.equal(r.days.at(-1).tokens, 350);
   assert.equal(r.days.at(-2).tokens, 115);
   assert.equal(r.windows[0].label, 'Codex, 5 hours');
 });

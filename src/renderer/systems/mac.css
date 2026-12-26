@@ -1,54 +1,65 @@
 /* Settings */
-.settings { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 13); text-align: center; font-size: calc(var(--u) * 16); line-height: 1.4; }
-.settings h2 { margin: 0; flex: none; max-width: calc(var(--u) * 350); overflow-wrap: anywhere; }
-.settings h3 { font-size: calc(var(--u) * 15); font-weight: 560; color: #b4b4b4; margin: calc(var(--u) * 6) 0 calc(var(--u) * -4); }
-.settings p { color: #c4c4c4; max-width: calc(var(--u) * 320); text-wrap: balance; }
-.settings .big { font-size: calc(var(--u) * 20); font-weight: 640; color: #fff; }
-.settings .fine { font-size: calc(var(--u) * 14); color: #a8a8a8; }
-.settings .main { font-size: calc(var(--u) * 16); margin: calc(var(--u) * 2) 0; text-align: center; }
-.settings .two { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 10); margin-top: calc(var(--u) * 4); }
-.settings .two .main { margin: 0; }
-.settings .pill, .settings .chip { flex: none; border-radius: calc(var(--u) * 21); padding: calc(var(--u) * 9) calc(var(--u) * 17); background: #262626; font-weight: 600; white-space: nowrap; transition: background .2s, color .2s, box-shadow .2s, transform .28s var(--swell); }
-.settings :is(.pill, .chip):hover { background: #3a3a3a; transform: scale(1.05); box-shadow: 0 0 calc(var(--u) * 20) rgb(255 255 255 / .14); }
-.settings :is(.pill, .chip):active { transform: scale(.97); }
+.settings { position: relative; height: 100%; }
+.settings-text { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 14); text-align: center; font-size: calc(var(--u) * 17); line-height: 1.38; }
+.settings-text > * { flex: none; }
+.settings p { color: #c4c4c4; max-width: calc(var(--u) * 330); text-wrap: balance; }
+/* What works is said in white, and what's off in grey. */
+.centre .settings h2 { display: block; margin: 0; padding: 0; max-width: calc(var(--u) * 390); font-size: calc(var(--u) * 38); letter-spacing: -.02em; line-height: 1.06; overflow-wrap: anywhere; color: #a6a6a6; }
+.centre .settings h2.big { color: #fff; }
+/* Round a figure, what it is of is named at its own star. */
+.centre .settings h2.quiet { position: absolute; top: calc(var(--u) * -30); font-size: calc(var(--u) * 17); line-height: calc(var(--u) * 23); font-weight: 660; font-stretch: 100%; letter-spacing: 0; color: #fff; }
+.settings .fine { font-size: calc(var(--u) * 15); color: #a6a6a6; }
+.settings .main { font-size: calc(var(--u) * 17); margin: calc(var(--u) * 4) 0; text-align: center; }
 .settings button:disabled { opacity: .5; pointer-events: none; }
-.settings .link { color: #fff; display: inline; text-decoration: underline rgb(255 255 255 / .35); text-underline-offset: 3px; transition: text-decoration-color .2s; }
+.settings .link { color: #fff; display: inline; text-decoration: underline rgb(255 255 255 / .35); text-underline-offset: .2em; transition: text-decoration-color .2s; }
 .settings .link:hover { text-decoration-color: #fff; }
+.settings .next-step { margin-top: calc(var(--u) * 8); }
 
-.settings .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 8); max-width: calc(var(--u) * 350); }
-.settings .chip { padding: calc(var(--u) * 7) calc(var(--u) * 15); font-size: calc(var(--u) * 15); }
-.settings .chip[aria-pressed=true], .settings .round[aria-pressed=true] { background: #fff; color: #000; }
+.settings [role=switch] { width: calc(var(--u) * 42); height: calc(var(--u) * 24); border-radius: calc(var(--u) * 12); background: none; box-shadow: inset 0 0 0 calc(var(--u) * 1.5) #8a8a8a; transition: background .2s, box-shadow .2s; }
+.settings [role=switch]::after { inset: calc(var(--u) * 5) auto auto calc(var(--u) * 5); width: calc(var(--u) * 14); height: calc(var(--u) * 14); background: #8a8a8a; transition: transform .28s var(--swell), background .2s; }
+.settings [role=switch]:checked { background: #fff; box-shadow: none; }
+.settings [role=switch]:checked::after { transform: translateX(calc(var(--u) * 18)); background: #000; }
+.settings [role=switch]:not(:checked):is(:hover, label:hover *) { box-shadow: inset 0 0 0 calc(var(--u) * 1.5) #fff; }
+.settings [role=switch]:not(:checked):is(:hover, label:hover *)::after { background: #fff; scale: 1.12; }
+.settings [role=switch]:focus-visible { border-radius: calc(var(--u) * 12); }
+/* On its own it is the one thing to press. */
+.settings-text > [role=switch]:not(:checked) { box-shadow: inset 0 0 0 calc(var(--u) * 1.5) #fff; }
+.settings-text > [role=switch]:not(:checked)::after { background: #fff; }
+.settings-text > [role=switch] { zoom: 1.4; margin: calc(var(--u) * 4) 0; }
 
-.settings .discs { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 8); width: calc(var(--u) * 366); margin: calc(var(--u) * 2) 0; }
-.settings .round { width: calc(var(--u) * 85); height: calc(var(--u) * 85); flex: none; border-radius: 50%; text-align: center; font-size: calc(var(--u) * 14); font-weight: 600; background: #1c1c1c; box-shadow: inset 0 0 0 calc(var(--u) * 1.5) rgb(255 255 255 / .28); transition: background .2s, color .2s, box-shadow .2s, transform .28s var(--swell); }
-.settings .round:hover { transform: scale(1.07); box-shadow: inset 0 0 0 calc(var(--u) * 1.5) #fff, 0 0 calc(var(--u) * 24) rgb(255 255 255 / .28); }
-.settings .round:active { transform: scale(.96); }
-.settings .round:focus-visible { border-radius: 50%; }
+.settings .rows { display: grid; margin: calc(var(--u) * 2) 0; min-width: calc(var(--u) * 190); text-align: left; }
+.settings .rows label { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--u) * 28); padding: calc(var(--u) * 5.5) 0; font-weight: 560; color: #b4b4b4; transition: color .2s; }
+.settings .rows label:is(:hover, :has(:checked)) { color: #fff; }
 
-.settings ol { counter-reset: step; display: grid; gap: calc(var(--u) * 10); width: calc(var(--u) * 316); text-align: left; }
-.settings li { line-height: 1.35; }
-.settings ol li { counter-increment: step; display: flex; gap: calc(var(--u) * 12); color: #dcdcdc; }
-.settings ol li::before { content: counter(step); flex: none; width: calc(var(--u) * 24); height: calc(var(--u) * 24); border-radius: 50%; background: #fff; color: #000; font-size: calc(var(--u) * 14); font-weight: 700; display: grid; place-items: center; }
+/* One of a few: the one in use is white, with a star of its own. */
+.settings .choices { display: grid; align-content: start; gap: calc(var(--u) * 2); justify-items: start; }
+.settings .choices button { position: relative; padding: calc(var(--u) * 4) calc(var(--u) * 6) calc(var(--u) * 4) calc(var(--u) * 20); font-weight: 560; color: #b4b4b4; transition: color .2s; }
+.settings .choices button::before { content: ""; position: absolute; left: calc(var(--u) * 5); top: 50%; width: calc(var(--u) * 7); height: calc(var(--u) * 7); margin-top: calc(var(--u) * -3.5); border-radius: 50%; background: #fff; scale: 0; transition: scale .28s var(--swell); }
+.settings .choices button:hover { color: #fff; }
+.settings .choices [aria-pressed=true] { color: #fff; font-weight: 700; }
+.settings .choices [aria-pressed=true]::before { scale: 1; }
+.settings .choices.across { display: flex; gap: calc(var(--u) * 14); }
+.settings .pair { display: flex; gap: calc(var(--u) * 44); margin-top: calc(var(--u) * 6); }
 
-.settings .find { display: flex; gap: calc(var(--u) * 9); align-items: center; width: calc(var(--u) * 320); }
-.settings .find input { flex: 1; height: calc(var(--u) * 42); padding: 0 calc(var(--u) * 18); border-radius: calc(var(--u) * 21); border: 2px solid #7a7a7a; background: #000; user-select: text; transition: border-color .2s, box-shadow .25s; }
-.settings .find input:hover { border-color: #cfcfcf; box-shadow: 0 0 calc(var(--u) * 20) rgb(255 255 255 / .14); }
+.settings ol { counter-reset: step; display: grid; gap: calc(var(--u) * 9); width: calc(var(--u) * 336); margin: calc(var(--u) * 2) 0; text-align: left; line-height: 1.32; }
+.settings ol li { counter-increment: step; display: flex; gap: calc(var(--u) * 14); color: #dcdcdc; }
+.settings ol li::before { content: counter(step); flex: none; width: calc(var(--u) * 10); font-weight: 700; color: #fff; }
+
+.settings .find { display: flex; gap: calc(var(--u) * 14); align-items: center; width: calc(var(--u) * 300); }
+.settings .find input { flex: 1; height: calc(var(--u) * 40); padding: 0 calc(var(--u) * 2); border: 0; border-bottom: calc(var(--u) * 1.5) solid #8a8a8a; background: none; font-size: calc(var(--u) * 19); user-select: text; caret-color: var(--ruby); transition: border-color .2s; }
+.settings .find input:hover { border-color: #cfcfcf; }
 .settings .find input:focus { outline: none; border-color: #fff; }
 .settings .find .main { margin: 0; }
-.settings .found { width: calc(var(--u) * 320); max-height: calc(var(--u) * 232); padding-bottom: calc(var(--u) * 16); overflow-y: auto; mask: linear-gradient(#000 calc(100% - var(--u) * 24), transparent); }
-.settings .found button { width: 100%; padding: calc(var(--u) * 7) calc(var(--u) * 18); border-radius: calc(var(--u) * 14); transition: background .2s; }
-.settings .found button:hover { background: #262626; }
+.settings .found { width: calc(var(--u) * 300); max-height: calc(var(--u) * 232); padding-bottom: calc(var(--u) * 16); overflow-y: auto; mask: linear-gradient(#000 calc(100% - var(--u) * 24), transparent); }
+.settings .found button { width: 100%; padding: calc(var(--u) * 6) calc(var(--u) * 2); color: #dcdcdc; transition: color .2s; }
+.settings .found button:hover { color: #fff; }
+.settings .found button:hover b { text-decoration: underline calc(var(--u) * 1.5); text-underline-offset: .2em; }
 .settings .found :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.settings .found small { font-size: calc(var(--u) * 14); color: #b4b4b4; }
+.settings .found small { font-size: calc(var(--u) * 15); color: #b4b4b4; }
 
-.settings .huge { font-size: calc(var(--u) * 92); font-weight: 720; letter-spacing: -.02em; line-height: .95; color: #fff; display: flex; align-items: baseline; gap: calc(var(--u) * 8); }
+.settings .huge { display: flex; align-items: baseline; gap: calc(var(--u) * 6); margin-bottom: calc(var(--u) * -10); font-size: calc(var(--u) * 100); font-weight: 560; font-stretch: 112%; letter-spacing: -.045em; line-height: .94; color: #fff; font-variant-numeric: lining-nums; }
 .settings .huge span { font-size: calc(var(--u) * 30); letter-spacing: 0; }
-.settings .gauge { width: calc(var(--u) * 260); height: calc(var(--u) * 10); border-radius: calc(var(--u) * 5); overflow: hidden; background: #333; }
-.settings .gauge::before { content: ""; display: block; height: 100%; width: calc(var(--v) * 100%); background: #fff; }
 
-.settings .trio { display: flex; gap: calc(var(--u) * 9); margin: calc(var(--u) * 4) 0; }
-.settings .trio .round { width: calc(var(--u) * 116); height: calc(var(--u) * 116); padding: 0 calc(var(--u) * 10); line-height: 1.22; }
-.settings .trio :is(b, small) { display: block; }
-.settings .trio b { font-size: calc(var(--u) * 15); font-weight: 660; }
-.settings .trio small { font-size: calc(var(--u) * 14); font-weight: 500; color: #b4b4b4; margin-top: calc(var(--u) * 3); }
-.settings .trio [aria-pressed=true] small { color: #444; }
+/* The one thing on the ring that can't work without the person. */
+.star.loud b { font-size: calc(var(--u) * 27); line-height: calc(var(--u) * 30); font-weight: 640; font-stretch: 112%; letter-spacing: -.01em; }
+.star.loud small { color: #fff; }

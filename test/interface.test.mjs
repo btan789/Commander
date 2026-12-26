@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calc, fuzzy, weatherLine, modelName, compact } from '../src/renderer/util.js';
+import { calc, fuzzy, weatherLine, compact } from '../src/renderer/util.js';
 import { connect } from '../src/renderer/links.js';
 import { toUrl, unreadFromTitle } from '../src/renderer/services.js';
 
@@ -53,6 +53,5 @@ test('plain words', () => {
   const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, rain: hour === 15 ? 80 : 0 }));
   assert.match(weatherLine({ now: 14, code: 2, hours }, 13), /^14° and partly cloudy, rain likely around 3/);
   assert.equal(weatherLine({ now: 14, code: 0, hours }, 16), '14° and clear');
-  assert.equal(modelName('claude-sonnet-4-5-20250929'), 'Sonnet 4.5');
   assert.equal(compact(1184000), '1.2M');
 });

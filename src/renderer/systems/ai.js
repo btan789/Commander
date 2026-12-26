@@ -1,102 +1,132 @@
-// AI usage: the last 14 days circle the middle, today first and then back in time.
-import { h, fill, time, compact, modelName } from '../util.js';
+// AI usage: a day's total is the point in the middle, and on both rings round it a length is an amount. On the
+// outer one are the last 7 days, today at the top and then back in time, each rising from its star. On the inner
+// one that day's projects share out the whole of it. Point at a project and its part of every day stays lit.
+import { h, fill, time, compact } from '../util.js';
 import { state } from '../state.js';
-import { dateKey, dayStart, dayTitle, dayHeading } from './day.js';
+import { dateKey, dayTitle, dayHeading } from './day.js';
+import { createRing, percent } from './ring.js';
 
-const SHADES = ['#fff', '#9a9a9a', '#5f5f5f', '#454545', '#363636'];
+const DAYS = 7;
+const NEAR = 50, CLOSE = 85; // how full a limit is before it's worth a line, and before it's the thing to read
 
 /* ---------- words ---------- */
 
-export const percent = (n) => (n > 0 && n < 0.01 ? '<1%' : n < 1 && n > 0.99 ? '>99%' : `${Math.round(n * 100)}%`);
-
-// How a day compares with the average of all 14. Says nothing until there are a few days to go on.
-export function compare(tokens, days, today = false) {
-  if (!tokens || days.filter((d) => d.tokens).length < 3) return '';
-  const avg = days.reduce((n, d) => n + d.tokens, 0) / days.length, r = tokens / avg, by = `daily average of ${compact(Math.round(avg))}`;
-  if (r >= 2) return `${r >= 10 ? Math.round(r) : Number(r.toFixed(1))} times the ${by}`;
-  if (r > 1.05) return `${Math.round((r - 1) * 100)}% above the ${by}`;
-  if (r < 0.95) return `${Math.round((1 - r) * 100)}% below the ${by}${today ? ' so far' : ''}`;
-  return `About the ${by}`;
-}
-
-// The models to draw. Past the last shade, the small ones are counted together.
-export function split(models, most = SHADES.length) {
-  const all = models.reduce((n, m) => n + m.tokens, 0) || 1;
-  const shown = models.length > most ? [...models.slice(0, most - 1), { model: 'Others', tokens: models.slice(most - 1).reduce((n, m) => n + m.tokens, 0) }] : models;
-  return shown.map((m, i) => ({ ...m, share: m.tokens / all, shade: SHADES[i] }));
-}
-
+export const limitName = (w) => w.label.replace(/, (\d+) (hour|day)s?$/, ' $1-$2 limit');
 export function limit(w, now = Date.now()) {
   const used = `${Math.round(w.percent)}% used`;
   if (!w.resets) return used;
   return `${used}, resets ${dateKey(w.resets) === dateKey(now) ? time(w.resets) : dayTitle(w.resets, now).replace(/^To/, 'to')}`;
 }
+const fullest = (windows) => (windows || []).filter((w) => w.percent >= NEAR).sort((a, b) => b.percent - a.percent)[0];
+
+// What a day went to, largest first. The small ones are counted together, with whatever no project was known for.
+export function shares(total, projects, most = 6, least = 0.04) {
+  const known = projects.reduce((n, p) => n + p.tokens, 0), all = Math.max(total, known) || 1, extra = all - known;
+  let show = projects.filter((p, i) => i < most && p.tokens / all >= least);
+  if (projects.length - show.length === 1 && !extra) show = projects;
+  const rest = projects.length - show.length, left = all - show.reduce((n, p) => n + p.tokens, 0);
+  const out = show.map((p) => ({ key: p.name, name: p.name, tokens: p.tokens, share: p.tokens / all }));
+  if (left > 0 && total) out.push({ key: ':rest', name: !rest ? 'No project' : extra ? 'Others' : `${rest} others`, tokens: left, share: left / all, rest: true });
+  return out;
+}
 
 /* ---------- the system ---------- */
 
-export function createAi() {
-  const el = h('article', { class: 'reader usage scroll' });
-  let drawn = '', showing = null;
+export function createAi({ animate, refresh }) {
+  const el = h('article', { class: 'usage' }), text = h('div', { class: 'usage-day' });
+  el.append(text);
+  const ring = createRing({ animate, el });
+  let open = null, drawn = ''; // the day at the top
+  let picked = null, last = null, lift = 0; // a project being pointed at, the last one that was, and how far the rest of each day has dimmed
+
+  const week = () => (state.ai?.found ? state.ai.days.map((d, i) => ({ ...d, key: `use:${dateKey(d.ts)}`, projects: state.ai.detail?.[i]?.projects || [], tools: state.ai.detail?.[i]?.tools || [] })).slice(-DAYS).reverse() : []);
+  const on = (day, name) => day.projects.find((p) => p.name === name)?.tokens || 0;
 
   function items() {
-    const a = state.ai;
-    if (!a?.found) return [];
-    return a.days.map((d, i) => ({ key: `use:${dateKey(d.ts)}`, title: dayTitle(d.ts), note: d.tokens ? `${compact(d.tokens)} tokens` : 'Not used', bright: d.tokens > 0, day: d, more: a.detail?.[i] })).reverse();
+    const days = week(), most = Math.max(1, ...days.map((d) => d.tokens));
+    return days.map((d) => {
+      const full = d.tokens / most, n = picked ? on(d, picked) : d.tokens;
+      return {
+        key: d.key, title: dayTitle(d.ts), note: n ? compact(n) : picked ? 'None' : 'Not used', bright: n > 0,
+        glow: 0, get spans() { return [[full, 1 - 0.68 * lift], [lift ? on(d, last) / most : 0, 1]]; },
+        stars: [{ key: d.key, at: 0.5, quiet: true, whole: true, v: n ? 0.5 : 0 }],
+      };
+    });
   }
 
   function centre(it) {
-    const now = Date.now(), today = it && it.day.ts === dayStart(now);
-    const { found, days, last5h, windows } = state.ai || {};
-    const sig = JSON.stringify(it ? [it.key, it.day, dayHeading(it.day.ts), it.more, days, today && [last5h, windows]] : [found, state.errors.ai]);
-    if (sig === drawn) return el;
-    drawn = sig;
-    const fresh = showing !== it?.key;
-    showing = it?.key;
-    fill(el, it ? draw(it, today) : blank());
-    if (fresh) el.scrollTop = 0;
+    open = it?.key || null;
+    draw();
     return el;
+  }
+  function draw() {
+    const days = week(), day = days.find((d) => d.key === open), today = day && day === days[0];
+    const { found, windows } = state.ai || {}, tight = today && fullest(windows);
+    const part = picked && day?.tokens && { name: picked, tokens: on(day, picked), week: days.reduce((n, d) => n + on(d, picked), 0) };
+    const sig = JSON.stringify(day ? [day, dayHeading(day.ts), tight, part] : [found, state.errors.ai]);
+    if (sig === drawn) return;
+    drawn = sig;
+    fill(text, day && h('h2', { class: 'usage-when' }, dayHeading(day.ts)),
+      h('div', { class: `usage-told${day?.tokens || tight?.percent >= CLOSE ? '' : ' bare'}` }, !day ? blank() : part ? among(part, day) : told(day, today, tight)));
+    const worked = (name) => days.filter((d) => on(d, name)).length;
+    ring.set((day?.tokens ? shares(day.tokens, day.projects) : []).map((p) => ({
+      key: p.key, share: p.share, light: 1, name: p.name, note: compact(p.tokens),
+      ...(!p.rest && { star: 0.34 + 0.3 * p.share, label: `${p.name}, ${compact(p.tokens)}, ${percent(p.share)} of the day. Used on ${worked(p.name)} of the last ${days.length} days` }),
+    })));
   }
 
   function blank() {
-    const [title, text] = state.ai ? ['Nothing used yet', 'Commander counts from the records Claude Code and Codex keep on this Mac. There are none from the last 14 days.']
-      : state.errors.ai ? ['Can’t count yet', state.errors.ai.message] : ['Counting…', 'Reading the records on this Mac.'];
-    return h('div', { class: 'blank' }, h('h2', {}, title), h('p', {}, text));
+    const [title, words] = state.ai ? ['Nothing used yet', 'When Claude Code or Codex runs on this Mac, each day shows here.']
+      : state.errors.ai ? ['Can’t count yet', state.errors.ai.message] : ['Counting', 'Reading what Claude Code and Codex have kept on this Mac.'];
+    return [h('h2', {}, title), h('p', {}, words)];
   }
-
-  // Pointing at a model, or at its part of the bar, picks out both.
-  const pick = (m) => ({ 'data-model': m.model, onpointerenter: () => light(m.model), onpointerleave: () => light(null) });
-  function light(model) {
-    el.classList.toggle('picking', model != null);
-    for (const x of el.querySelectorAll('[data-model]')) x.classList.toggle('lit', x.dataset.model === model);
-  }
-
-  function draw({ day, more }, today) {
-    const { days, last5h, windows } = state.ai;
-    const models = split(more?.models || []), tools = more?.tools || [], projects = more?.projects || [];
-    const spent = projects.slice(0, 3), others = projects.length - spent.length;
-    const versus = compare(day.tokens, days, today);
-    el.classList.remove('picking');
+  function told(day, today, tight) {
+    const { tools } = day, close = tight?.percent >= CLOSE, used = compact(day.tokens);
+    // A limit about to be reached takes the place of the total: it's what decides what can be done next.
+    const lead = close ? h('p', { class: 'usage-total' }, `${Math.round(tight.percent)}%`) : day.tokens ? h('p', { class: 'usage-total' }, used) : h('p', { class: 'usage-none' }, today ? 'Nothing yet' : 'Nothing used');
     return [
-      h('header', {}, h('h2', {}, dayHeading(day.ts))),
-      day.tokens ? h('div', { class: 'total' }, h('b', { class: 'figure' }, compact(day.tokens)), h('p', {}, 'tokens, not counting re-read cache'), versus && h('p', {}, versus), today && last5h > 0 && h('p', {}, h('b', {}, compact(last5h)), ' in the last 5 hours'))
-        : h('div', { class: 'total none' }, h('b', { class: 'unused' }, today ? 'Nothing used yet' : 'Nothing used'), h('p', {}, today ? 'Claude Code and Codex haven’t run today.' : 'Claude Code and Codex didn’t run.')),
-      models.length > 0 && h('div', { class: 'split', 'aria-hidden': 'true' }, models.map((m) => h('span', { style: { '--s': m.share, '--c': m.shade }, ...pick(m) }))),
-      tools.length > 0 && h('div', { class: 'tools' }, tools.map((t) => h('section', {}, h('h3', {}, t.tool, ' ', h('b', {}, compact(t.tokens))),
-        h('ul', {}, models.filter((m) => m.tool === t.tool).map((m) => h('li', pick(m), h('i', { style: { '--c': m.shade } }), h('span', {}, modelName(m.model)), ' ', h('b', {}, percent(m.share)))))))),
-      models.at(-1)?.model === 'Others' && h('p', { class: 'others', ...pick(models.at(-1)) }, h('i', { style: { '--c': models.at(-1).shade } }), 'Other models ', h('b', {}, percent(models.at(-1).share))),
-      today && windows.length > 0 && h('div', { class: 'limits' }, windows.map((w) => h('section', {}, h('h3', {}, w.label.replace(/, (\d+) (hour|day)s?$/, ' $1-$2 limit')), h('i', { style: { '--s': Math.min(100, w.percent) / 100 } }), h('small', {}, limit(w))))),
-      projects.length > 0 && h('p', { class: 'projects' }, 'Spent on ', spent.map((x, i) => [h('span', {}, h('span', {}, x.name), ' ', h('b', {}, compact(x.tokens))), i < spent.length - 2 || (others && i < spent.length - 1) ? ', ' : i < spent.length - 1 || others ? ' and ' : '']), others > 0 && `${others} more`),
+      lead,
+      close && h('p', { class: 'usage-close' }, h('span', {}, `of the ${limitName(tight)}`), ' ', h('span', {}, limit(tight).replace(/^\d+% /, ''))),
+      close ? h('p', { class: 'usage-limit' }, day.tokens ? `${used} tokens today` : 'Nothing used today')
+        : day.tokens > 0 && h('p', {}, tools.length > 1 ? `tokens, ${compact(tools[1].tokens)} of them in ${tools[1].tool}` : ['tokens', tools[0] && ` in ${tools[0].tool}`]),
+      tight && !close && h('p', { class: 'usage-limit' }, h('span', {}, limitName(tight)), ' ', h('span', {}, limit(tight))),
     ];
   }
+  // One project's part of the day, while it's pointed at.
+  const among = ({ name, tokens, week }, day) => [h('p', { class: 'usage-total' }, compact(tokens)), h('p', {}, h('span', { class: 'usage-name' }, `tokens in ${name}`)),
+    h('p', {}, h('span', {}, `${percent(tokens / day.tokens)} of the day,`), ' ', h('span', {}, `${compact(week)} in 7 days`))];
 
+  /* ---------- pointing ---------- */
+
+  let wait = 0, next = null;
+  ring.onPoint((key) => {
+    next = picked = key; last = key || last; clearTimeout(wait);
+    animate('heat picked', lift, key ? 1 : 0, 260, (v) => { lift = v; });
+    refresh();
+  });
+  // After a moment, so that crossing one on the way elsewhere changes nothing. One that was pressed stays.
+  function pick(key) {
+    if (key === next) return;
+    next = key;
+    clearTimeout(wait);
+    wait = setTimeout(() => ring.point(key), key ? 90 : 160);
+  }
   return {
     id: 'ai', title: 'AI usage', items, centre,
-    open(it) { if (!it) { drawn = ''; showing = null; } },
+    ring: (g) => ring.draw(g),
+    point(e, g) {
+      const held = el.contains(document.activeElement) ? document.activeElement.dataset.part : null;
+      pick(e?.target.closest?.('.ring-part')?.dataset.part || (e && ring.under(g, e.clientX, e.clientY)) || held || null);
+    },
+    open(it) {
+      if (it) return draw();
+      drawn = ''; ring.point(null);
+    },
     glance() {
-      const a = state.ai, item = `use:${dateKey(Date.now())}`;
-      const tight = (a?.windows || []).filter((w) => w.percent >= 85).sort((x, y) => y.percent - x.percent)[0]; // a limit about to be reached is news
-      return { weight: tight ? 0.75 : 0.25, line: a?.today ? `${compact(a.today)} tokens today` : a ? 'Nothing used today' : '',
-        stars: tight ? [{ key: 'ai:limit', item, label: `${tight.label}, ${limit(tight)}`, text: `${Math.round(tight.percent)}% of ${tight.label}`, more: limit(tight).replace(/^.*, /, ''), v: 0.9 }] : [{ key: item, label: '', v: a?.today ? 0.5 : 0.3 }] };
+      const a = state.ai, item = `use:${dateKey(Date.now())}`, today = a?.days?.at(-1)?.tokens;
+      const tight = [fullest(a?.windows)].find((w) => w?.percent >= CLOSE); // a limit about to be reached is news
+      return { weight: tight ? 0.75 : 0.25, line: today ? `${compact(today)} tokens today` : a ? 'Nothing used today' : '',
+        stars: tight ? [{ key: 'ai:limit', item, label: `${limitName(tight)} ${limit(tight)}`, text: `${limitName(tight)} ${Math.round(tight.percent)}% used`, more: limit(tight).replace(/^.*, r/, 'R').replace(/^\d.*/, ''), v: 0.9 }] : [{ key: item, label: '', v: today ? 0.5 : 0.3 }] };
     },
   };
 }

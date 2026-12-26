@@ -20,10 +20,11 @@ let g = geometry(innerWidth, innerHeight);
 
 /* ---------- the systems, clockwise from the top ---------- */
 
-const systems = [createMessages({ go }), createDay({ go }), createResearch({ go }), createApps({ go }), createMac({ go }), createAi({ go })];
+const systems = [createMessages({ go }), createDay({ go }), createResearch({ go }), createApps({ go }), createMac({ go, animate }), createAi({ go, animate, refresh: refreshInner })];
 /* ---------- motion ---------- */
 
 let here = null; // the open system, or null at home
+let room = null; // the last one opened: what's inside stays drawn while it closes
 let turn = 0; // how far the galaxy has been turned, in places
 let pos = 0; // which item is at the top of the open area
 let p = 0; // 0 home, 1 inside
@@ -76,6 +77,9 @@ function point(el) {
 addEventListener('pointerover', (e) => point(e.target));
 document.documentElement.addEventListener('pointerleave', () => point(null));
 addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) point(e.target); });
+// An area with a ring of its own wants to know what's pointed at on it, but not what turns past a resting pointer.
+addEventListener('pointermove', (e) => { if (!grip) here?.point?.(e, g); });
+document.documentElement.addEventListener('pointerleave', () => here?.point?.(null, g));
 
 const fold = (t) => Math.min(1, Math.max(0, t));
 // Whether anything travels, or only brightens where it is.
@@ -93,7 +97,9 @@ function draw() {
   const told = { x: g.cx - 150 * g.u, y: g.cy + 118 * g.u, w: 300 * g.u, h: 30 * g.u, hold: home.labels.get(hot) ? homeA : 0 };
   const boxes = [pod, middle, told, ...(sample ? [sample] : []), ...(homeA && turn !== 0 && comingBox ? [{ ...comingBox, hold: homeA * (1 - still_) }] : []),
     ...(p < 1 ? home.boxes().map((b) => ({ ...b, hold: homeA * still_ * (1 - asking) })) : []), ...(p ? innerBoxes(placed, n).map((b) => ({ ...b, hold: b.hold * innerA })) : [])];
-  sky.draw({ ...stir(), home: scene, items: placed, n, dpr, p, q, pos: pos + (here ? lean : 0), turn: angle, leaving: away, asking, reveal, door, boxes, heat, hot, lit, pulse });
+  const ring = p ? room?.ring?.(g) : null; // some areas have a second ring, round what is read
+  if (ring) boxes.push(...ring.boxes.map((b) => ({ ...b, hold: innerA })));
+  sky.draw({ ...stir(), ring, home: scene, items: placed, n, dpr, p, q, pos: pos + (here ? lean : 0), turn: angle, leaving: away, asking, reveal, door, boxes, heat, hot, lit, pulse });
 
   homeEl.style.opacity = homeA;
   const z = 1 + p * 2;
@@ -171,7 +177,8 @@ $('controls').append(controls.el);
 const stars = new Map();
 // Beside the upper half of the loop type stands on its star, and beside the lower half it hangs from it, so
 // it always leads away from the arm.
-const lift = (s, tall) => fold((g.loop.cy - s.y) / (g.loop.ry * 0.5)) * (1 - q) * Math.max(0, tall - 27 * g.u);
+// A little lower where what's above it has a length.
+const lift = (s, tall, it) => fold((g.loop.cy - s.y) / (g.loop.ry * 0.5)) * (1 - q) * Math.max(0, tall - 27 * g.u) - (it.spans ? 8 * g.u * fold((s.y - g.loop.cy) / g.loop.ry) : 0);
 function placeItems(placed, n) {
   const seen = new Set();
   innerEl.style.setProperty('--w', `${q > 0.5 ? g.W / 2 - g.page.hw - 54 * g.u : g.W / 2 - g.loop.rx - 30 * g.u}px`);
@@ -191,8 +198,8 @@ function placeItems(placed, n) {
     if (face !== (it.face || null)) { face?.remove(); if (it.face) el.firstChild.after(it.face); el.size = null; }
     el.size ||= [el.offsetWidth, el.offsetHeight];
     const s = spot(g, it.off, n, q), top = fold(Math.abs(it.off) * 2 - 0.4); // the one at the top is open in the middle, so its label steps aside
-    el.className = `star${it.bright ? ' bright' : ''}${s.side < 0 ? ' left' : ''}`;
-    el.style.translate = `${s.x}px ${s.y - lift(s, el.size[1])}px`;
+    el.className = `star${it.bright ? ' bright' : ''}${it.loud ? ' loud' : ''}${s.side < 0 ? ' left' : ''}`;
+    el.style.translate = `${s.x}px ${s.y - lift(s, el.size[1], it)}px`;
     el.style.opacity = s.alpha * top;
     el.style.visibility = top ? '' : 'hidden';
   }
@@ -205,7 +212,7 @@ function innerBoxes(placed, n) {
   return [wayBox, ...placed.map((it) => {
     const el = stars.get(it.key), s = spot(g, it.off, n, q);
     const [w, tall] = el.size;
-    return { x: s.side > 0 ? s.x + 22 * u : s.x - w, y: s.y - 9 * u - lift(s, tall), w: w - 22 * u, h: tall - 6 * u, hold: s.alpha * fold(Math.abs(it.off) * 2 - 0.4) };
+    return { x: s.side > 0 ? s.x + 22 * u : s.x - w, y: s.y - 9 * u - lift(s, tall, it), w: w - 22 * u, h: tall - 6 * u, hold: s.alpha * fold(Math.abs(it.off) * 2 - 0.4) };
   }), ...dots.map((d) => d.box).filter(Boolean)];
 }
 
@@ -307,7 +314,7 @@ function go(id, key) {
   else if (sys.find) key = sys.find(key);
   const from = here;
   if (from !== sys) { from?.open(null); landed = null; }
-  here = sys;
+  here = room = sys;
   document.body.dataset.at = id;
   list = sys.items();
   const i = key ? list.findIndex((x) => x.key === key) : -1;

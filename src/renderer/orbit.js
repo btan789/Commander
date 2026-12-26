@@ -6,6 +6,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 const TAU = Math.PI * 2;
 export const SLOTS = 9;
 const TILT = 0.74, LEAN = -0.22; // how the disc of the galaxy is held
+const LOOP_SIZE = { rx: 334, ry: 268, round: 0.88 };
 
 export function geometry(W, H) {
   const u = Math.min(H / 720, W / 1180), cx = W / 2, cy = H / 2;
@@ -13,7 +14,7 @@ export function geometry(W, H) {
     W, H, u, cx, cy,
     home: { R: 238 * u, tilt: TILT, lean: LEAN },
     // Open: one loop of an arm around whatever is being read, or two banks beside a page.
-    loop: { cy: cy - 12 * u, rx: 334 * u, ry: 268 * u, round: 0.88 },
+    loop: { cy: cy - 12 * u, rx: LOOP_SIZE.rx * u, ry: LOOP_SIZE.ry * u, round: LOOP_SIZE.round },
     page: { cy: H * 0.452, hw: W * 0.31, hh: H * 0.36, step: H * 0.205 },
     // The controls: always here, whatever is open.
     pod: { cx, cy: H - 32 * u, w: 250 * u, h: 36 * u },
@@ -108,3 +109,51 @@ export function offset(i, pos, n) {
 }
 export const clampTo = (pos, n) => (wraps(n) ? pos : Math.max(0, Math.min(n - 1, pos)));
 export const indexAt = (pos, n) => (n ? ((Math.round(pos) % n) + n) % n : -1);
+
+/* ---------- rings that are measured ---------- */
+
+// Measured by its length: t runs clockwise from the top, and equal steps of it are equally long, so a
+// stretch of the ring can stand for an amount of something. In u, from the middle of the loop.
+const FINE = 720;
+function measured({ rx, ry, round }) {
+  const around = [], bend = (v, r) => r * Math.sign(v) * Math.abs(v) ** round;
+  for (let i = 0, last = null, sum = 0; i <= FINE; i++) {
+    const a = (i / FINE) * TAU, o = { x: bend(Math.sin(a), rx), y: -bend(Math.cos(a), ry) };
+    if (last) sum += Math.hypot(o.x - last.x, o.y - last.y);
+    around.push({ ...o, at: sum }); last = o;
+  }
+  const long = around[FINE].at, whole = (t) => ((t % 1) + 1) % 1;
+  return {
+    long,
+    // Where t is, with the way out from there.
+    at(t) {
+      const want = whole(t) * long;
+      let i = 0, j = FINE;
+      while (j - i > 1) { const m = (i + j) >> 1; if (around[m].at <= want) i = m; else j = m; }
+      const p = around[i], q = around[j], k = (want - p.at) / (q.at - p.at), far = q.at - p.at;
+      return { x: mix(p.x, q.x, k), y: mix(p.y, q.y, k), nx: (q.y - p.y) / far, ny: (p.x - q.x) / far };
+    },
+    // The t at an angle, as a share of a full turn.
+    t(turn) { const k = whole(turn) * FINE, i = Math.floor(k); return mix(around[i].at, around[i + 1].at, k - i) / long; },
+  };
+}
+
+// One inside the loop, round what is read in the middle.
+const RING = measured({ rx: 185, ry: 145, round: 0.94 });
+export const RING_LONG = RING.long, ringAt = RING.at;
+// The nearest t to a point, and how far outside the ring the point is.
+export function ringNear(x, y) {
+  let best = null;
+  for (let i = 0; i < 180; i++) { const o = ringAt(i / 180), far = Math.hypot(x - o.x, y - o.y); if (!best || far < best.far) best = { t: i / 180, far, out: (x - o.x) * o.nx + (y - o.y) * o.ny }; }
+  return best;
+}
+
+// And the loop itself, where things on it have a length: each rises from its own star, up either side, and
+// is centred on the star at the top. long: 1 is the most there is room for, the same for all of them.
+const LOOP = measured(LOOP_SIZE);
+export const loopAt = LOOP.at;
+const MOST = 206;
+export function reach(off, n, long) {
+  const at = LOOP.t((Math.sign(off) * round(off, places(n))) / 9), l = (long * MOST) / LOOP.long, up = Math.max(-1, Math.min(1, off));
+  return [at - l * (0.5 + 0.5 * up), at + l * (0.5 - 0.5 * up)];
+}

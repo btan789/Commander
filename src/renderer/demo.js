@@ -45,28 +45,20 @@ const installed = [
 ].map(([name, id, category]) => ({ name, id, category: category && `public.app-category.${category}`, path: `/Applications/${name}.app`, icon: draw(name) }));
 let running = ['Finder', 'Safari', 'Notes', 'Figma', 'Terminal', 'Music'].map((n, i) => ({ ...installed.find((a) => a.name === n), pid: i + 1 }));
 
-const daily = [310, 540, 120, 0, 880, 1240, 960, 430, 210, 720, 1510, 1080, 640, 1184].map((k, i) => ({ ts: day(i - 13, 0), tokens: k * 1000 }));
+const daily = [430, 210, 720, 1510, 1080, 640, 1184].map((k, i) => ({ ts: day(i - 6, 0), tokens: k * 1000 }));
 const ai = {
-  found: true, today: 1184000, cachedToday: 9630000, last5h: 412000, days: daily,
-  models: [
-    { model: 'Claude Opus', tool: 'Claude Code', tokens: 742000 },
-    { model: 'Claude Haiku', tool: 'Claude Code', tokens: 268000 },
-    { model: 'GPT Codex', tool: 'Codex', tokens: 174000 },
-  ],
+  found: true, days: daily,
   windows: [{ label: 'Codex, 5 hours', percent: 34, resets: now + 2.2 * HR }, { label: 'Codex, 7 days', percent: 61, resets: now + 74 * HR }],
+  // What each day went to: three projects in Claude Code, one of them in Codex too.
+  detail: daily.map(({ tokens }, i) => {
+    const codex = Math.round([0.3, 0.12, 0, 0, 0.25, 0.52, 0.147][i] * tokens), most = Math.round(0.62 * (tokens - codex)), least = Math.round(0.24 * (tokens - codex));
+    const used = (list) => list.filter((x) => x.tokens).sort((a, b) => b.tokens - a.tokens);
+    return {
+      tools: used([{ tool: 'Claude Code', tokens: tokens - codex }, { tool: 'Codex', tokens: codex }]),
+      projects: used([['thermal-model', most], ['launch-planner', tokens - most - least], ['telescope', least]].map(([name, n]) => ({ name, tokens: n }))),
+    };
+  }),
 };
-
-// What each day went to: Opus and Haiku in Claude Code, then Codex.
-ai.detail = daily.map(({ tokens }, i) => {
-  const codex = [0.3, 0.12, 0, 0, 0.25, 0.52, 0.1][i % 7];
-  const [opus, haiku, gpt] = i === 13 ? ai.models.map((m) => m.tokens) : [0.74 * (1 - codex), 0.26 * (1 - codex), codex].map((x) => Math.round(x * tokens));
-  const used = (list) => list.filter((x) => x.tokens).sort((a, b) => b.tokens - a.tokens);
-  return {
-    tools: used([{ tool: 'Claude Code', tokens: opus + haiku }, { tool: 'Codex', tokens: gpt }]),
-    models: used([opus, haiku, gpt].map((n, k) => ({ ...ai.models[k], tokens: n }))),
-    projects: used([['thermal-model', opus], ['launch-planner', gpt], ['telescope', haiku]].map(([name, n]) => ({ name, tokens: n }))),
-  };
-});
 
 const weather = {
   now: 14, code: 2, high: 17, low: 8, sunrise: 372, sunset: 1158,
