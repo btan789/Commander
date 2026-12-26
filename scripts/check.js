@@ -44,16 +44,27 @@ app.whenReady().then(async () => {
   await shot('home');
   await step('no sample data in the real app', async () => must(!(await js('document.body.innerText')).includes('Priya'), 'sample data shown') && true);
   await step('page cannot reach Node', async () => must((await js('typeof require + typeof process')) === 'undefinedundefined', 'exposed') && true);
-  await step('searches the web beside notes', async () => {
+  const top = '.pages .sheet.on';
+  await step('opens a page from home, beside its notes', async () => {
     await js(`(() => { const i = document.querySelector('.core .ask'); i.focus(); i.value = 'https://github.com/electron'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); })()`);
     const page = await until(() => webContents.getAllWebContents().find((c) => c.getType() === 'webview'), 'no embedded page');
     await until(() => /github/i.test(page.getTitle()) && !page.isLoadingMainFrame(), 'page did not load', 20000);
-    const r = { title: page.getTitle(), node: await page.executeJavaScript('typeof require'), bridge: await page.executeJavaScript('typeof commander'), agent: page.getUserAgent().includes('Electron') };
+    await until(() => js(`document.querySelector('${top}').classList.contains('ready') && document.body.dataset.at === 'research'`), 'page not shown');
+    const r = { title: page.getTitle(), node: await page.executeJavaScript('typeof require + typeof process'), bridge: await page.executeJavaScript('typeof commander'), agent: page.getUserAgent().includes('Electron') };
+    must(/github/i.test(r.title) && r.node === 'undefinedundefined' && r.bridge === 'undefined' && !r.agent, JSON.stringify(r));
+    // What's selected in the page goes to the notes in one click.
+    await page.executeJavaScript(`getSelection().selectAllChildren(document.querySelector('h1')); String(getSelection())`);
+    await js(`document.querySelector('.seeking .main').click()`);
+    await until(() => js(`/github\\.com\\/electron/.test(document.querySelector('.pad textarea').value)`), 'not in the notes');
+    await wait(900);
     await shot('research');
-    must(/github/i.test(r.title) && r.node === 'undefined' && r.bridge === 'undefined' && !r.agent, JSON.stringify(r));
-    return r;
+    return { ...r, notes: await js(`document.querySelector('.star[data-key^="notes:"] small').textContent`) };
   });
-  await step('keeps the topic', async () => (await until(() => { const t = JSON.parse(fs.readFileSync(path.join(home, 'research.json'), 'utf8')); return t.length === 1 && t[0].tabs.length === 1 && t; }, 'not saved'))[0].title);
+  await step('keeps the topic', async () => {
+    const [t] = await until(() => { const l = JSON.parse(fs.readFileSync(path.join(home, 'research.json'), 'utf8')); return l.length === 1 && l[0].tabs.length === 1 && l[0].notes.includes('github.com/electron') && l; }, 'not saved');
+    must(Object.keys(t).sort().join() === 'id,notes,tabs,title,updated', Object.keys(t).join());
+    return t.title;
+  });
 
   if (isMac) {
     const mac = require('../src/main/sources/mac');

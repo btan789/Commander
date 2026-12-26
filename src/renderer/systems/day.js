@@ -92,7 +92,7 @@ export function createDay({ go }) {
   }
 
   // An event lives inside a day: which one, and remember to point it out.
-  function locate(id) {
+  function find(id) {
     const e = state.calendar?.find((x) => x.id === id);
     const day = e && week().find((ts) => plan([e], ts).length);
     if (!day) return id;
@@ -101,7 +101,7 @@ export function createDay({ go }) {
   }
 
   function weatherRow(it) {
-    if (!state.settings.place) return h('p', { class: 'related' }, 'The weather needs a city. ', state.settings.calendar && h('button', { 'data-key': 'city', onclick: () => go('mac') }, 'Choose one'));
+    if (!state.settings.place) return h('p', { class: 'related' }, 'The weather needs a city. ', state.settings.calendar && h('button', { 'data-key': 'city', onclick: () => go('mac', 'place') }, 'Choose one'));
     const w = weatherOn(it.key);
     if (w) return h('p', {}, forecast(w, it.key === dateKey(Date.now()) ? new Date().getHours() : 0).map((t) => [h('span', {}, `${t}.`), ' ']));
     return h('p', {}, state.weather ? 'No forecast for this day' : state.errors.weather?.message || 'Checking the weather…');
@@ -113,7 +113,7 @@ export function createDay({ go }) {
   function rows(it) {
     const { settings, calendar, errors } = state;
     if (!calendar) {
-      if (!settings.calendar) return blank('No calendar yet', 'Connect it to see what’s on each day.', h('button', { class: 'main', 'data-key': 'set', onclick: () => go('mac') }, settings.place ? 'Connect calendar' : 'Open settings'));
+      if (!settings.calendar) return blank('No calendar yet', 'Connect it to see what’s on each day.', h('button', { class: 'main', 'data-key': 'set', onclick: () => go('mac', 'calendar') }, 'Connect calendar'));
       if (errors.calendar) return blank('Can’t read your calendar', errors.calendar.message, errors.calendar.code === 'calendar' && h('button', { class: 'main', 'data-key': 'set', onclick: () => act('openPane', 'calendar') }, 'Open System Settings'));
       return h('li', { class: 'none' }, h('p', {}, 'Opening your calendar…'));
     }
@@ -168,7 +168,7 @@ export function createDay({ go }) {
   }, 20000);
 
   return {
-    id: 'day', title: 'Day', items, centre, locate,
+    id: 'day', title: 'Day', items, centre, find,
     open(it) { if (!it) { showing = null; drawnList = ''; } },
     glance: () => {
       const now = Date.now(), list = eventsOn().filter((e) => !e.allDay && e.end > now);

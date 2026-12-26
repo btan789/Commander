@@ -116,6 +116,10 @@ function createWindow() {
 const isWeb = (u) => /^https?:\/\//i.test(u);
 const PARTITION = /^persist:(research|assistant|svc-[a-z]+)$/;
 
+// Research and the assistant beside it, where Commander's own page keys work too.
+const reads = (contents) => ['persist:research', 'persist:assistant'].some((p) => contents.session === session.fromPartition(p));
+let escaped = 0;
+
 app.on('web-contents-created', (_e, contents) => {
   contents.on('will-attach-webview', (e, prefs, params) => {
     delete prefs.preload;
@@ -123,9 +127,9 @@ app.on('web-contents-created', (_e, contents) => {
     if (!isWeb(params.src) || !PARTITION.test(params.partition)) e.preventDefault();
   });
   if (contents.getType() === 'webview') {
-    contents.setWindowOpenHandler(({ url }) => {
+    contents.setWindowOpenHandler(({ url, disposition }) => {
       if (isWeb(url)) {
-        if (contents.session === session.fromPartition('persist:research')) send('open-tab', url);
+        if (contents.session === session.fromPartition('persist:research')) send('open-tab', { url, background: disposition === 'background-tab', from: contents.id });
         else shell.openExternal(url);
       }
       return { action: 'deny' };
@@ -134,8 +138,18 @@ app.on('web-contents-created', (_e, contents) => {
       // Keep Commander's own keys working while a web page has focus.
       if (input.type === 'keyDown' && (input.meta || input.control) && /^[1-5kwt]$/i.test(input.key) && (isMac ? input.meta : true)) {
         _ev.preventDefault();
-        if (input.key.toLowerCase() === 'k') win.webContents.focus();
+        if (/[kt]/i.test(input.key)) win.webContents.focus();
         send('key', input.key.toLowerCase());
+      } else if (input.type === 'keyDown' && (isMac ? input.meta : input.control) && !input.shift && !input.alt && /^[lnrs[\]]$/i.test(input.key) && reads(contents)) {
+        _ev.preventDefault();
+        if (/[ln]/i.test(input.key)) win.webContents.focus();
+        send('key', input.key.toLowerCase());
+      } else if (input.type === 'keyDown' && input.key === 'Escape' && !input.isAutoRepeat) {
+        // The page always gets its Escape. A second one straight after leaves the page.
+        const twice = Date.now() - escaped < 700;
+        escaped = twice ? 0 : Date.now();
+        if (twice) win.webContents.focus();
+        send('key', twice ? 'escape' : 'escape?');
       }
     });
   } else {

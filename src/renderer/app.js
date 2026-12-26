@@ -237,7 +237,7 @@ const centre = h('div', { class: 'centre' });
 const pages = h('div', { class: 'pages' });
 const around = h('div', { class: 'around' });
 const bar = h('div', { class: 'bar' }); // under a page: whatever the open system puts there
-innerEl.append(centre, pages, where, bar, homeBtn, around);
+innerEl.append(centre, where, bar, homeBtn, around, pages); // pages last, so Tab reaches everything else before going into one
 const controls = createControls({ go });
 $('controls').append(controls.el);
 
@@ -279,7 +279,7 @@ function refreshInner() {
   }
   pos = clampTo(pos, list.length);
   where.textContent = here.title;
-  land();
+  if (!running.has('spin')) land(); // a turn under way lands by itself
 }
 
 // Whatever has come to rest at the top opens in the middle.
@@ -307,7 +307,7 @@ function shape() {
   Object.assign(centre.style, { left: `${cx - w / 2}px`, top: `${ring.cy - t}px`, width: `${w}px`, height: `${t * 2}px` });
   Object.assign(pages.style, { left: `${cx - page.hw}px`, top: `${page.cy - page.hh}px`, width: `${page.hw * 2}px`, height: `${page.hh * 2}px` });
   // Under a page, the name, the system's own bar and the clock share one line above the controls.
-  const paged = innerEl.classList.contains('paged'), wide = bar.firstChild ? page.hw * 1.3 : 0;
+  const paged = innerEl.classList.contains('paged'), wide = bar.firstChild ? page.hw * 1.44 : 0;
   const line = (page.cy + page.hh + pod.cy - pod.h / 2) / 2;
   Object.assign(where.style, { left: `${paged ? cx - wide / 2 - 14 * u : cx}px`, top: `${paged ? line : ring.cy - ring.hh + 26 * u}px` });
   Object.assign(homeBtn.style, { left: `${paged ? cx + wide / 2 : cx}px`, top: `${paged ? line : ring.cy + ring.hh - 62 * u}px` });
@@ -340,14 +340,16 @@ function go(id, key) {
   // Something to start on, such as a search, rather than something already on the orbit.
   if (key && typeof key === 'object') key = sys.enter?.(key);
   // Some things live inside a place on the orbit, as an event does in a day.
-  if (key) key = sys.locate?.(key) ?? key;
+  else if (sys.find) key = sys.find(key);
   const from = here;
   if (from !== sys) { from?.open(null); landed = null; }
   here = sys;
   document.body.dataset.at = id;
   list = sys.items();
   const i = key ? list.findIndex((x) => x.key === key) : -1;
-  if (from === sys && i >= 0) return spinTo(key);
+  const at = list.findIndex((x) => x.key === landed);
+  if (from === sys && i >= 0 && at >= 0) { if (!running.has('spin')) pos = at; return spinTo(key); }
+  running.delete('spin');
   pos = Math.max(0, i);
   door = homeSpot(g, slotOf(sys) - turn);
   homeEl.inert = true; innerEl.inert = false;
@@ -479,7 +481,7 @@ onEvent('data', ({ key: k, value, error }) => {
   changed();
 });
 onEvent('shown', () => { tick(); if (!here) ask.input.focus(); });
-onEvent('key', (k) => { if (k === 'k') openSearch(); });
+onEvent('key', (k) => { if (k === 'k') openSearch(); else if (k === 'escape') go('home'); });
 
 function redraw() { buildHome(); refreshInner(); controls.render(); if (!running.size) draw(); }
 watch(redraw);
