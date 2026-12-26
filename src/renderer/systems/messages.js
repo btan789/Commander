@@ -35,11 +35,11 @@ export function createMessages({ go }) {
 
   function items() {
     const mail = inbox().filter((m) => m.kind !== 'service').map((m) => ({
-      key: m.id, title: m.from, note: m.subject || m.text, bright: m.unread, r: m.unread ? 6 : 4, v: m.unread ? 255 : brightness(m.ts), m,
+      key: m.id, title: m.from, note: m.subject || m.text, bright: m.unread, m,
     }));
     const svc = SERVICES.filter((s) => frames.has(s.id)).map((s) => {
       const n = state.serviceUnread[s.id]?.count || 0;
-      return { key: `svc:${s.id}`, title: s.name, note: n ? `${n} unread` : 'Open', bright: n > 0, r: n ? 7 : 5, v: n ? 255 : 170, shape: 'page', frame: frames.get(s.id) };
+      return { key: `svc:${s.id}`, title: s.name, note: n ? `${n} unread` : 'Open', bright: n > 0, shape: 'page', frame: frames.get(s.id) };
     });
     return [...mail, ...svc];
   }
@@ -116,11 +116,16 @@ export function createMessages({ go }) {
 
   return {
     id: 'messages', title: 'Messages', items, centre, open, sync,
-    glance: () => {
-      const all = inbox(), n = all.filter((m) => m.unread).length;
-      const on = state.settings.mail || state.settings.messages || state.settings.services?.length;
-      return { note: !on ? 'Connect your accounts' : n ? `${n} unread` : (state.errors.mail || state.errors.messages) && !all.length ? 'Needs permission' : all.length ? 'All caught up' : '', alert: n > 0,
-        moons: [...all.filter((m) => m.unread), ...all.filter((m) => !m.unread)].slice(0, 7).map((m, i) => ({ key: m.id, row: i < 3 && { text: m.from, more: i === 0 && (m.subject || m.text), lead: i === 0 }, label: m.subject ? `${m.from}: ${m.subject}` : `${m.from}: ${m.text}`, r: m.unread ? 5 : 3, v: m.unread ? 255 : brightness(m.ts), bright: m.unread })) };
+    glance() {
+      const all = inbox(), unread = all.filter((m) => m.unread), n = unread.reduce((sum, m) => sum + (state.serviceUnread[m.service]?.count || 1), 0), on = state.settings.mail || state.settings.messages || state.settings.services?.length;
+      const stuck = (state.errors.mail || state.errors.messages) && !all.length;
+      const star = (m, i) => ({ key: m.id, label: `${m.from}: ${m.subject || m.text}`, v: m.unread ? (i ? Math.max(0.24, 0.66 - i * 0.03) : 0.95) : 0.05 + 0.2 * (brightness(m.ts) - 110) / 145,
+        ...(m.unread && i < 4 && { text: m.from, more: i === 0 && (m.subject || m.text) }) });
+      return {
+        weight: !on ? 0.1 : unread.length ? (Date.now() - unread[0].ts < 3600000 ? 0.8 : 0.65) : 0.25,
+        line: !on ? 'Connect your accounts' : unread.length ? `${n} unread` : stuck ? 'Needs permission' : all.length ? 'All caught up' : '',
+        stars: [...unread, ...all.filter((m) => !m.unread)].slice(0, Math.max(9, Math.min(40, unread.length))).map(star),
+      };
     },
   };
 }

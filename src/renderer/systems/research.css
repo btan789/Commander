@@ -34,7 +34,7 @@ webview.web { display: flex; }
 .pad .called, .topicview .called { background: none; border: 0; border-bottom: calc(var(--u) * 2) solid transparent; padding: calc(var(--u) * 4) calc(var(--u) * 6); text-overflow: ellipsis; user-select: text; transition: border-color .2s; }
 .pad .called:hover { border-color: #5a5a5a; }
 .pad .called:focus, .topicview .called:focus { outline: none; border-color: #fff; }
-.pad textarea { flex: 1; width: min(100%, calc(var(--u) * 600)); resize: none; border: 0; outline: none; background: none; padding: calc(var(--u) * 12) calc(var(--u) * 6) calc(var(--u) * 60); font-size: calc(var(--u) * 18); line-height: 1.6; user-select: text; caret-color: var(--ruby-lit); }
+.pad textarea { flex: 1; width: min(100%, calc(var(--u) * 600)); resize: none; border: 0; outline: none; background: none; padding: calc(var(--u) * 12) calc(var(--u) * 6) calc(var(--u) * 60); font-size: calc(var(--u) * 18); line-height: 1.6; user-select: text; caret-color: var(--ruby); }
 .pad .jump { position: absolute; bottom: calc(var(--u) * 16); left: 50%; translate: -50% 0; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #fff; color: #000; font-size: calc(var(--u) * 16); font-weight: 640; padding: calc(var(--u) * 8) calc(var(--u) * 18); border-radius: calc(var(--u) * 20); transition: scale .28s var(--swell); }
 .pad .jump:hover { scale: 1.05; }
 

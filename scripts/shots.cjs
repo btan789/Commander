@@ -22,11 +22,15 @@ const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
     await p.waitForSelector('.galaxy', { state: 'attached' });
     await p.waitForTimeout(1500);
     const shot = (n) => p.screenshot({ path: `${out}/${w}-${n}.png` });
-    // One flick: a push, then the glide a trackpad adds after the fingers lift.
+    // One flick: a push, then the glide a trackpad adds after the fingers lift. It keeps to the clock, as a
+    // trackpad does, however long the page takes to draw.
     const flick = (dir) => p.evaluate(async (dir) => {
+      let due = performance.now();
       for (const d of [8, 20, 34, 40, 38, 33, 28, 24, 20, 17, 14, 11, 8, 6, 4, 3, 2, 1]) {
         document.elementFromPoint(5, 5).dispatchEvent(new WheelEvent('wheel', { deltaY: dir * d, bubbles: true, cancelable: true }));
-        await new Promise((r) => setTimeout(r, 12));
+        due += 12;
+        const wait = due - performance.now();
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       }
     }, dir);
     const at = () => p.evaluate(() => document.body.dataset.at);

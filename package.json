@@ -2,7 +2,7 @@
   "name": "commander",
   "productName": "Commander",
   "version": "0.1.0",
-  "description": "A command center for your Mac, on one orbit.",
+  "description": "A command center for your Mac, in one galaxy.",
   "main": "src/main/main.js",
   "private": true,
   "scripts": {

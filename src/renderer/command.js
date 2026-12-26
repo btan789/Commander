@@ -38,9 +38,9 @@ export function createCommand({ go, onQuery = () => {}, onDone = () => {} }) {
     const apps = new Map([...(state.running || []), ...(state.installed || [])].map((a) => [a.path, a]));
     for (const a of apps.values()) add(fuzzy(q, a.name) && fuzzy(q, a.name) + (open.has(a.path) ? 8 : 4), { title: a.name, kind: open.has(a.path) ? 'Open app' : 'App', icon: a.icon, run: () => act('openApp', a.path) });
     for (const a of actions()) add(fuzzy(q, a.title), a);
-    for (const m of inbox()) add(Math.max(fuzzy(q, m.from), fuzzy(q, m.subject || m.text) - 8), { title: m.from, note: m.subject || m.text, kind: m.kind === 'mail' ? 'Email' : 'Message', run: () => go('messages', m.id) });
-    for (const e of state.calendar || []) add(fuzzy(q, e.title) - 2, { title: e.title, note: `${dayName(e.start)}, ${time(e.start)}`, kind: 'Event', run: () => go('day', e.id) });
-    for (const t of state.topics) add(fuzzy(q, t.title) - 1, { title: t.title, kind: 'Research', run: () => go('research', t.id) });
+    for (const m of inbox()) add(Math.max(fuzzy(q, m.from), fuzzy(q, m.subject || m.text) - 8), { key: m.id, title: m.from, note: m.subject || m.text, kind: m.kind === 'mail' ? 'Email' : 'Message', run: () => go('messages', m.id) });
+    for (const e of state.calendar || []) add(fuzzy(q, e.title) - 2, { key: e.id, title: e.title, note: `${dayName(e.start)}, ${time(e.start)}`, kind: 'Event', run: () => go('day', e.id) });
+    for (const t of state.topics) add(fuzzy(q, t.title) - 1, { key: t.id, title: t.title, kind: 'Research', run: () => go('research', t.id) });
     for (const f of files) add(45, { title: f.name, note: f.folder, kind: 'File', run: () => act('openFile', f.path) });
     out.sort((a, b) => b.score - a.score);
     const top = out.slice(0, 6);
@@ -59,7 +59,6 @@ export function createCommand({ go, onQuery = () => {}, onDone = () => {} }) {
 
   function update() {
     const q = input.value.trim();
-    onQuery(q);
     at = 0;
     files = [];
     const mine = ++ticket;
@@ -73,6 +72,7 @@ export function createCommand({ go, onQuery = () => {}, onDone = () => {} }) {
 
   function show(q) {
     results = q ? find(q) : [];
+    onQuery(q, results.map((r) => r.key).filter(Boolean)); // home lights the stars behind what was found
     at = Math.min(at, Math.max(0, results.length - 1));
     list.hidden = !results.length;
     input.setAttribute('aria-expanded', String(!!results.length));
@@ -113,7 +113,6 @@ export function createCommand({ go, onQuery = () => {}, onDone = () => {} }) {
     input.value = '';
     files = [];
     show('');
-    onQuery('');
   }
 
   return { input, list, clear };

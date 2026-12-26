@@ -92,10 +92,12 @@ export function createAi() {
   return {
     id: 'ai', title: 'AI usage', items, centre,
     open(it) { if (!it) { drawn = ''; showing = null; } },
-    glance: () => {
+    glance() {
       const a = state.ai, models = (a?.models || []).slice(0, 5), all = models.reduce((n, m) => n + m.tokens, 0) || 1;
-      return { big: a?.today ? compact(a.today) : null, under: a?.today ? 'tokens today' : null, note: a && !a.today ? 'Nothing used today' : models.length ? `Mostly ${modelName(models[0].model)}` : '',
-        moons: models.map((m, i) => ({ key: `ai:${m.model}`, share: m.tokens / all, shade: SHADES[i], label: `${modelName(m.model)}, ${compact(m.tokens)} tokens`, r: 4, v: 235 })) };
+      const tight = (a?.windows || []).filter((w) => w.percent >= 85).sort((x, y) => y.percent - x.percent)[0]; // a limit about to be reached is news
+      return { weight: tight ? 0.75 : 0.25, line: a?.today ? `${compact(a.today)} tokens today` : a ? 'Nothing used today' : '',
+        stars: [tight && { key: 'ai:limit', item: `use:${dateKey(Date.now())}`, label: `${tight.label}, ${limit(tight)}`, text: `${Math.round(tight.percent)}% of ${tight.label}`, more: limit(tight).replace(/^.*, /, ''), v: 0.9 },
+          ...models.map((m) => ({ key: `ai:${m.model}`, item: `use:${dateKey(Date.now())}`, label: `${modelName(m.model)}, ${compact(m.tokens)} tokens`, v: 0.12 + 0.6 * (m.tokens / all) }))].filter(Boolean) };
     },
   };
 }

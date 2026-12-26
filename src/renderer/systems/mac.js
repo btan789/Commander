@@ -139,7 +139,7 @@ export function createMac({ go }) {
       city.placeholder = s.place ? 'Another city' : 'Your city';
       return [
         h('h2', {}, s.place?.name || 'Where are you?'),
-        !places && h('p', {}, !s.place ? 'For the weather, and to show daylight on the ring.' : err ? err.message : w ? `${w.now}° and ${sky(w.code)}` : 'Checking the weather…'),
+        !places && h('p', {}, !s.place ? 'For the weather on the home screen and on each day.' : err ? err.message : w ? `${w.now}° and ${sky(w.code)}` : 'Checking the weather…'),
         h('div', { class: 'find' }, city, h('button', { class: s.place ? 'pill' : 'main', 'data-key': 'find', disabled: looking, onclick: find }, looking ? 'Looking…' : 'Find')),
         missed && h('p', { class: 'fine', role: 'status' }, missed),
         places ? h('ul', { class: 'found scroll' }, places.map((p, i) => h('li', {}, h('button', { 'data-key': `place-${i}`, onclick: () => { places = null; city.value = ''; saveSettings({ place: p }); draw(); } }, h('b', {}, p.name), h('small', {}, p.region)))))
@@ -194,16 +194,15 @@ export function createMac({ go }) {
     }];
   }
 
-  /* ---------- its body at home ---------- */
+  /* ---------- its stars at home ---------- */
 
   function glance() {
-    const s = state.settings, disk = state.system?.storage;
+    const s = state.settings, disk = state.system?.storage, free = disk && size(disk.free);
     const on = [...Object.keys(SOURCES).filter((k) => s[k]).map((k) => [k, SOURCES[k].title]), services().length && ['services', 'Chats']].filter(Boolean);
-    const stuck = Object.keys(SOURCES).find(permission);
-    if (!on.length) return { note: 'Start here', alert: true, moons: [{ key: 'set:mail', item: 'mail', row: { text: 'Connect your email', lead: true, wrap: true, more: 'then chats and calendar' }, label: 'Connect your email', r: 4, v: 190 }] };
-    const free = disk && size(disk.free);
-    return { big: free?.n, under: free && `${free.unit} free`, note: stuck ? 'Needs permission' : 'connected', alert: !!stuck,
-      moons: (stuck ? on.filter(([k]) => k === stuck) : on).map(([k, title]) => ({ key: `set:${k}`, item: k, row: { text: title, half: !stuck, lead: !!stuck }, label: `${title}, ${k === stuck ? 'needs permission' : 'connected'}`, r: 4, v: 190 })) };
+    const stuck = Object.keys(SOURCES).find(permission), line = free ? `${free.n} ${free.unit} free` : '';
+    if (!on.length) return { weight: 1, line, stars: [{ key: 'set:mail', item: 'mail', label: 'Connect your email', text: 'Connect your email', more: 'Then chats and calendar', v: 1 }] };
+    return { weight: stuck ? 0.9 : 0.15, line,
+      stars: on.map(([k, title]) => ({ key: `set:${k}`, item: k, label: `${title}, ${k === stuck ? 'needs permission' : 'connected'}`, v: k === stuck ? 1 : 0.3, ...(k === stuck && { text: `${title} needs permission`, more: 'See how to allow it' }) })) };
   }
 
   return { id: 'mac', title: 'Settings', items, centre, open, glance };

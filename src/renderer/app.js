@@ -1,9 +1,10 @@
-import { h, fill, time, until, weatherLine } from './util.js';
-import { state, watch, changed, call, act, onEvent, eventsOn, isDemo } from './state.js';
-import { createSky, dayAngle, minuteOf, still, SWELL } from './sky.js';
-import { geometry, homeSpot, spot, offset, clampTo, indexAt, wraps } from './orbit.js';
+import { h, fill } from './util.js';
+import { state, watch, changed, call, act, onEvent, isDemo } from './state.js';
+import { createSky, still } from './sky.js';
+import { geometry, spot, swing, offset, clampTo, indexAt, wraps } from './orbit.js';
 import { createNotch } from './notch.js';
 import { createCommand } from './command.js';
+import { createHome } from './home.js';
 import { createControls } from './controls.js';
 import { createMessages } from './systems/messages.js';
 import { createDay } from './systems/day.js';
@@ -11,7 +12,6 @@ import { createResearch } from './systems/research.js';
 import { createApps } from './systems/apps.js';
 import { createMac } from './systems/mac.js';
 import { createAi } from './systems/ai.js';
-import { disc } from './shared.js';
 
 const $ = (id) => document.getElementById(id);
 const sky = createSky($('sky'));
@@ -21,21 +21,20 @@ let g = geometry(innerWidth, innerHeight);
 /* ---------- the systems, clockwise from the top ---------- */
 
 const systems = [createMessages({ go }), createDay({ go }), createResearch({ go }), createApps({ go }), createMac({ go }), createAi({ go })];
-const slotOf = (s) => systems.indexOf(s) + 1; // slot 0, the top, is home itself
-
 /* ---------- motion ---------- */
 
 let here = null; // the open system, or null at home
-let turn = 0; // how far the home orbit has been turned
-let pos = 0; // which item is at the top of the open orbit
+let turn = 0; // how far the galaxy has been turned, in places
+let pos = 0; // which item is at the top of the open area
 let p = 0; // 0 home, 1 inside
-let q = 0; // 0 ring, 1 page
-let reveal = 0;
+let q = 0; // 0 loop, 1 page
+let reveal = still.matches ? 1 : 0;
+let asking = 0; // 1 while the middle has opened up to show what a search found
 let hot = null;
 let list = [];
 let landed = null; // key resting at the top
-let scene = { systems: [], events: [], links: [], weather: null };
-let door = { x: 0, y: 0 }; // where the open system sits on the home orbit
+let scene = { clusters: [], links: [] };
+let door = { x: 0, y: 0 }; // where the open area sits at home, from the middle
 
 const running = new Map();
 let frameId = 0;
@@ -65,8 +64,8 @@ function warm(key, on) {
   if (!key) return;
   animate(`heat ${key}`, heat(key), on ? 1 : 0, on ? 320 : 260, (v) => { if (v) heats.set(key, v); else heats.delete(key); }, null, on ? swell : settle);
 }
-// Bodies: the one under the pointer, or under the keyboard.
-let hand = null, warmed = null;
+// Areas: the one under the pointer, or under the keyboard.
+let warmed = null;
 function point(el) {
   const key = el?.closest?.('[data-heat]')?.dataset.heat || null;
   if (key === warmed) return;
@@ -76,174 +75,101 @@ function point(el) {
 }
 addEventListener('pointerover', (e) => point(e.target));
 document.documentElement.addEventListener('pointerleave', () => point(null));
-addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) { hand = null; point(e.target); } });
-addEventListener('pointermove', (e) => {
-  hand = { x: e.clientX, y: e.clientY };
-  if (warmed && !still.matches && !frameId) frameId = requestAnimationFrame(frame);
-});
+addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) point(e.target); });
 
+const fold = (t) => Math.min(1, Math.max(0, t));
 function draw() {
-  for (const s of scene.systems) {
-    Object.assign(s, homeSpot(g, slotOf(s.sys) - turn - lean));
-    s.r *= 1 + SWELL * heat(`sys:${s.sys.id}`);
-    s.el.style.translate = `${s.x}px ${s.y}px`;
-    s.el.style.scale = s.r / g.home.B;
-    // Moons and the ends of lines stay on the side that faces the middle.
-    const a = Math.atan2(g.home.cy - s.y, g.home.cx - s.x), n = s.shown;
-    s.moons.forEach((m) => {
-      const at = a + ((m.place ?? (n - 1) / 2) - (n - 1) / 2) * Math.min(0.24, 1.3 / n);
-      m.dx = Math.cos(at) * s.r; m.dy = Math.sin(at) * s.r;
-      if (m.dot) m.dot.style.translate = `${Math.cos(at) * g.home.B}px ${Math.sin(at) * g.home.B}px`;
-    });
-  }
-  const z = 1 + p * 2.4;
-  const cam = { x: g.W / 2 + (door.x - g.W / 2) * p, y: g.H / 2 + (door.y - g.H / 2) * p, z };
-  const near = { x: g.W / 2 + (door.x - cam.x) * z, y: g.H / 2 + (door.y - cam.y) * z };
-  const iz = 0.16 + 0.84 * p;
-  const n = list.length;
-  const placed = list.map((it, i) => ({ ...it, off: offset(i, pos + lean, n) })).filter((it) => Math.abs(it.off) < 5);
-  const homeA = Math.max(0, 1 - p * 1.8), innerA = Math.max(0, (p - 0.25) / 0.75);
-  sky.draw({ home: { scene: { ...scene, hot: joint(hot), lit, heat, hand, pulse }, cam, alpha: homeA, reveal }, inner: { scene: { items: placed, n, q, heat, hand }, x: near.x, y: near.y, z: iz, alpha: innerA } });
+  const away = turn + lean, still_ = 1 - fold(Math.abs(turn) * 5), n = list.length; // type at home gives way as soon as it turns
+  const homeA = fold(1 - p * 4), innerA = fold((p - 0.6) / 0.4);
+  const placed = list.map((it, i) => ({ ...it, off: offset(i, pos + (here ? lean : 0), n), glow: it.glow ?? (it.bright ? 1.1 : 0.4) })).filter((it) => Math.abs(it.off) < 5);
+  const angle = swing(home.stops(), here ? turn : away);
+  if (p) placeItems(placed, n);
+  const pod = { x: g.pod.cx - g.pod.w / 2, y: g.pod.cy - g.pod.h / 2, w: g.pod.w, h: g.pod.h, hold: 1 };
+  // The middle is always true black: more of it while a search or an area is open.
+  const tall = 110 + 150 * asking, middle = { x: g.cx - 160 * g.u, y: g.cy - tall * g.u, w: 320 * g.u, h: (tall + 110) * g.u, hold: homeA };
+  if (p > 0.5) Object.assign(middle, { x: g.cx - 205 * g.u, y: g.loop.cy - 180 * g.u, w: 410 * g.u, h: 370 * g.u, hold: innerA });
+  const told = { x: g.cx - 150 * g.u, y: g.cy + 118 * g.u, w: 300 * g.u, h: 14 * g.u, hold: hot && !hot.startsWith('sys:') ? homeA : 0 };
+  const boxes = [pod, middle, told, ...(sample ? [sample] : []), ...(homeA && turn !== 0 && comingBox ? [{ ...comingBox, hold: homeA * (1 - still_) }] : []),
+    ...(p < 1 ? home.boxes().map((b) => ({ ...b, hold: homeA * still_ * (1 - asking) })) : []), ...(p ? innerBoxes(placed, n).map((b) => ({ ...b, hold: b.hold * innerA })) : [])];
+  sky.draw({ moving: running.size > 0 || lean !== 0, home: scene, items: placed, n, dpr, p, q, pos: pos + (here ? lean : 0), turn: angle, leaving: away, asking, reveal, door, boxes, heat, hot, lit, pulse });
 
   homeEl.style.opacity = homeA;
-  homeEl.style.transform = `translate(${g.W / 2}px, ${g.H / 2}px) scale(${z}) translate(${-cam.x}px, ${-cam.y}px)`;
+  const z = 1 + p * 2;
+  homeEl.style.transform = p ? `translate(${-door.x * p * z}px, ${-door.y * p * z}px) scale(${z})` : '';
+  home.bodies.style.opacity = still_ * (1 - asking);
+  home.coming.style.opacity = 1 - still_;
   innerEl.style.opacity = innerA;
-  innerEl.style.transform = `translate(${near.x}px, ${near.y}px) scale(${iz}) translate(${-g.W / 2}px, ${-g.H / 2}px)`;
-  if (p) placeItems(placed, n);
+  innerEl.style.transform = p < 1 ? `scale(${0.94 + 0.06 * innerA})` : '';
 }
 
 /* ---------- home ---------- */
 
-const clock = h('div', { class: 'clock' }), date = h('div', { class: 'date' }), air = h('p', { class: 'air' }), next = h('p', { class: 'next' });
-const ask = createCommand({ go, onQuery: (v) => homeEl.classList.toggle('asking', !!v) });
-const core = h('div', { class: 'core' }, date, clock, air, h('div', { class: 'askbox' }, ask.input, ask.list), next);
-const bodies = h('div', { class: 'bodies' });
-homeEl.append(core, bodies);
+const hoverable = (key) => ({ onpointerenter: () => hover(key), onpointerleave: () => hover(null), onfocus: () => hover(key), onblur: () => hover(null) });
+const home = createHome({ el: homeEl, systems, go, hoverable, createCommand, onQuery });
+const { ask } = home;
+let comingBox = null;
+let found = []; // what a search has found, by key: those stars stay lit
 
-const labels = new Map();
+function onQuery(query, keys) {
+  found = query ? keys : [];
+  light();
+  if (!!query !== homeEl.classList.contains('asking')) {
+    homeEl.classList.toggle('asking', !!query);
+    animate('asking', asking, query ? 1 : 0, 340, (v) => { asking = v; });
+  } else if (!running.size) draw();
+}
+
 let pulse = null;
 function hover(key) {
-  // Whole bodies are warmed by point(), which also covers what's written inside them.
-  if (!hot?.startsWith('sys:')) warm(joint(hot), false);
-  if (!key?.startsWith('sys:')) warm(joint(key), true);
+  // Whole areas are warmed by point(), which also covers what's written beside them.
+  if (!hot?.startsWith('sys:')) warm(hot, false);
+  if (!key?.startsWith('sys:')) warm(key, true);
   hot = key;
   light();
-  nextLine();
+  home.told.textContent = home.labels.get(hot) || '';
   if (!running.size) draw();
 }
-// Day's rows and the blocks on the ring are the same events, so they light the same lines.
-const joint = (key) => key?.replace(/^day:/, '');
 // What the thing under the pointer is joined to lights up with it.
 let lit = new Set(), tracing = null, traced = null;
 function light() {
-  const key = joint(hot);
-  lit = new Set(key ? [hot, key] : []);
+  lit = new Set([...found, ...(hot ? [hot] : [])]);
   tracing = null;
-  for (const l of state.links) if (l.a === key || l.b === key) { lit.add(l.a).add(l.b); tracing = key; }
-  for (const el of bodies.querySelectorAll('.row')) el.classList.toggle('lit', lit.has(joint(el.dataset.key)));
+  for (const l of state.links) if (l.a === hot || l.b === hot) { lit.add(l.a).add(l.b); tracing = hot; }
+  for (const el of home.bodies.querySelectorAll('[data-key]')) el.classList.toggle('lit', lit.has(el.dataset.key));
   if (tracing === traced) return;
   traced = tracing;
   warm('lines', !!tracing);
   running.delete('pulse'); pulse = null;
   if (tracing && !still.matches) animate('pulse', 0, 1, 900, (v) => { pulse = v; }, () => { pulse = null; }, (k) => k);
 }
-const hoverable = (key) => ({ onpointerenter: () => hover(key), onpointerleave: () => hover(null), onfocus: () => hover(key), onblur: () => hover(null) });
 
-function nextLine() {
-  const now = Date.now(), today = eventsOn().filter((e) => !e.allDay);
-  const live = today.find((e) => e.start <= now && e.end > now), soonest = today.find((e) => e.start > now);
-  next.textContent = labels.get(hot)
-    || (soonest && (!live || soonest.start - now < 1800000) ? `${soonest.title} ${until(soonest.start)}` : live ? `${live.title}, until ${time(live.end)}` : state.calendar ? 'Nothing else today' : '');
-}
-function tick() {
-  const d = new Date();
-  const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[ap]\.?m\.?$/i, '');
-  clock.textContent = t;
-  homeBtn.textContent = t;
-  date.textContent = d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
-  air.textContent = weatherLine(state.weather);
-  nextLine();
-}
-
+function tick() { homeBtn.textContent = home.tick(); }
 function buildHome() {
-  const { cx, cy, R } = g.home;
-  homeEl.style.setProperty('--u', `${g.u}px`);
-  Object.assign(core.style, { left: `${cx}px`, top: `${cy}px`, width: `${R * 1.62}px` });
-  labels.clear();
-  const events = eventsOn().filter((e) => !e.allDay).map((e) => {
-    const start = Math.max(e.start, new Date().setHours(0, 0, 0, 0)), end = Math.min(e.end, new Date().setHours(24, 0, 0, 0));
-    const a = dayAngle(minuteOf((start + end) / 2));
-    labels.set(e.id, `${e.title}, ${time(e.start)} to ${time(e.end)}`);
-    return { key: e.id, start, end, x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R };
-  });
-  const built = systems.map((sys) => {
-    const gl = sys.glance();
-    const hotKey = `sys:${sys.id}`;
-    const moons = gl.moons.map((m) => {
-      labels.set(m.key, m.label);
-      const on = { 'data-key': m.key, 'aria-label': m.label, onclick: m.run || (() => go(sys.id, m.item || m.key)), ...hoverable(m.key) };
-      const { row } = m;
-      if (m.icon) m.el = h('button', { class: 'tile', ...on }, disc(m.icon));
-      else if (m.share) m.el = h('button', { class: 'share', style: { '--s': m.share, '--c': m.shade }, ...on });
-      else if (row) m.el = h('button', { class: `row${row.lead ? ' lead' : ''}${row.wrap ? ' wrap' : ''}${row.half ? ' half' : ''}`, ...on }, row.big && h('span', { class: 'figure' }, row.big), h('b', {}, row.text), row.more && h('small', {}, row.more));
-      else m.dot = h('button', { class: 'moon', ...on });
-      return m;
-    });
-    const inside = moons.filter((m) => m.el).map((m) => m.el);
-    const kind = moons[0]?.icon ? ' tiles' : moons[0]?.share ? ' shares' : '';
-    const el = h('div', { class: 'system', 'data-heat': hotKey },
-      h('button', { class: 'name', 'data-key': hotKey, 'aria-label': `${sys.title}. ${gl.note || ''}`, onclick: () => go(sys.id), ...hoverable(hotKey) }),
-      h('div', { class: `inside${gl.alert ? ' alert' : ''}` },
-        h('b', { class: 'title' }, sys.title),
-        gl.big && h('span', { class: 'figure' }, gl.big), gl.under && h('span', { class: 'under' }, gl.under),
-        inside.length > 0 && h('div', { class: `rows${kind}` }, inside),
-        gl.note && h('span', { class: 'note' }, gl.note)),
-      moons.filter((m) => m.dot).map((m) => m.dot));
-    return { sys, el, moons };
-  });
-  fill(bodies, events.map((e) => h('button', { class: 'event', 'data-key': e.key, 'aria-label': labels.get(e.key), style: { left: `${e.x}px`, top: `${e.y}px` }, onclick: () => go('day', e.key), ...hoverable(e.key) })), built.map((b) => b.el));
-  scene = { systems: built, events, links: state.links, weather: state.weather };
-  arrange();
-  if (hot && !labels.has(hot) && !hot.startsWith('sys:')) hot = null;
+  scene = home.build(g);
+  if (hot && !home.labels.has(hot)) hot = null;
   light();
   tick();
 }
 
-// Each moon sits on the side its lines leave from, so lines from one body don't cross each other.
-function arrange() {
-  const { cx, cy } = g.home, way = new Map(), joined = new Set();
-  const angle = (o) => Math.atan2(o.y - cy, o.x - cx);
-  for (const e of scene.events) way.set(e.key, angle(e));
-  for (const s of scene.systems) for (const m of s.moons) way.set(m.key, angle(homeSpot(g, slotOf(s.sys))));
-  for (const l of state.links) if (way.has(l.a) && way.has(l.b)) joined.add(l.a).add(l.b);
-  for (const s of scene.systems) {
-    const from = angle(homeSpot(g, slotOf(s.sys)));
-    const pull = (m) => state.links.filter((l) => l.a === m.key || l.b === m.key)
-      .map((l) => way.get(l.a === m.key ? l.b : l.a)).filter((a) => a != null)
-      .map((a) => ((a - from + Math.PI * 3) % (Math.PI * 2)) - Math.PI)
-      .reduce((far, d) => (Math.abs(d) > Math.abs(far) ? d : far), 0);
-    // What's already written inside needs no dot, unless a line lands on it.
-    const shown = s.moons.filter((m) => m.dot || joined.has(m.key));
-    s.shown = shown.length;
-    shown.map((m) => [m, pull(m)]).sort((x, y) => y[1] - x[1]).forEach(([m], i) => { m.place = i; });
-  }
-}
-
-/* ---------- inside a system ---------- */
+/* ---------- inside an area ---------- */
 
 const homeBtn = h('button', { class: 'clockhome', 'aria-label': 'Back to home', title: 'Back to home', onclick: () => go('home') });
 const where = h('div', { class: 'where' });
 const centre = h('div', { class: 'centre' });
 const pages = h('div', { class: 'pages' });
-const around = h('div', { class: 'around' });
+const around = h('div', { class: 'around' }), over = h('div', { class: 'over' });
 const bar = h('div', { class: 'bar' }); // under a page: whatever the open system puts there
-innerEl.append(centre, where, bar, homeBtn, around, pages); // pages last, so Tab reaches everything else before going into one
+innerEl.append(centre, where, bar, homeBtn, around, over, pages); // pages last, so Tab reaches everything else before going into one
 const controls = createControls({ go });
 $('controls').append(controls.el);
 
 const stars = new Map();
+// Beside the upper half of the loop type stands on its star, and beside the lower half it hangs from it, so
+// it always leads away from the arm.
+const lift = (s, tall) => fold((g.loop.cy - s.y) / (g.loop.ry * 0.5)) * (1 - q) * Math.max(0, tall - 27 * g.u);
 function placeItems(placed, n) {
   const seen = new Set();
+  innerEl.style.setProperty('--w', `${q > 0.5 ? g.W / 2 - g.page.hw - 54 * g.u : g.W / 2 - g.loop.rx - 30 * g.u}px`);
   for (const it of placed) {
     seen.add(it.key);
     let el = stars.get(it.key);
@@ -252,20 +178,46 @@ function placeItems(placed, n) {
       stars.set(it.key, el);
       around.append(el);
     }
-    const s = spot(g, it.off, n, q);
-    el.className = `star${it.bright ? ' bright' : ''}${s.r < 70 * g.u ? ' tiny' : ''}`;
-    el.style.translate = `${s.x}px ${s.y}px`;
-    el.style.scale = 1 + SWELL * heat(`star:${it.key}`);
-    // The one at the top is open in the middle, so its label steps aside.
-    el.style.opacity = s.alpha * Math.min(1, Math.max(0, Math.abs(it.off) * 2 - 0.4));
-    el.style.setProperty('--r', `${s.r}px`);
-    if (el.firstChild.textContent !== it.title) el.firstChild.textContent = it.title;
-    if (el.lastChild.textContent !== (it.note || '')) el.lastChild.textContent = it.note || '';
+    if (el.firstChild.textContent !== it.title) { el.firstChild.textContent = it.title; el.size = null; }
+    if (el.lastChild.textContent !== (it.note || '')) { el.lastChild.textContent = it.note || ''; el.size = null; }
     // An item can put a small element of its own between its title and note.
     const face = el.childElementCount > 2 ? el.children[1] : null;
-    if (face !== (it.face || null)) { face?.remove(); if (it.face) el.firstChild.after(it.face); }
+    if (face !== (it.face || null)) { face?.remove(); if (it.face) el.firstChild.after(it.face); el.size = null; }
+    el.size ||= [el.offsetWidth, el.offsetHeight];
+    const s = spot(g, it.off, n, q), top = fold(Math.abs(it.off) * 2 - 0.4); // the one at the top is open in the middle, so its label steps aside
+    el.className = `star${it.bright ? ' bright' : ''}${s.side < 0 ? ' left' : ''}`;
+    el.style.translate = `${s.x}px ${s.y - lift(s, el.size[1])}px`;
+    el.style.opacity = s.alpha * top;
+    el.style.visibility = top ? '' : 'hidden';
   }
   for (const [k, el] of stars) if (!seen.has(k)) { el.remove(); stars.delete(k); }
+}
+// The type inside an area, for the dust to keep clear of.
+const wayBox = { x: 0, y: 0, w: 0, h: 0, hold: 1 };
+function innerBoxes(placed, n) {
+  const { u } = g;
+  return [wayBox, ...placed.map((it) => {
+    const el = stars.get(it.key), s = spot(g, it.off, n, q);
+    const [w, tall] = el.size;
+    return { x: s.side > 0 ? s.x + 22 * u : s.x - w, y: s.y - 9 * u - lift(s, tall), w: w - 22 * u, h: tall - 6 * u, hold: s.alpha * fold(Math.abs(it.off) * 2 - 0.4) };
+  }), ...dots.map((d) => d.box).filter(Boolean)];
+}
+
+// The stars of the open one, where it has several: each can be pointed at, and says when it is.
+let dots = [], dotted = '';
+function placeDots(it) {
+  const mine = (it?.stars || []).filter((s) => !s.quiet), sig = JSON.stringify([it?.key, mine, g.W, g.H]);
+  if (sig === dotted) return;
+  dotted = sig;
+  let edge = -1e9;
+  dots = mine.map((s) => {
+    const o = spot(g, s.at - 0.5, list.length, q), clear = o.x - edge > 46 * g.u;
+    const el = h('button', { class: 'dot', tabindex: '-1', 'data-heat': `star:${s.key}`, 'aria-label': s.label, onclick: () => here && go(here.id, s.key) }, clear && s.when && h('small', {}, s.when));
+    if (clear && s.when) edge = o.x;
+    el.style.translate = `${o.x}px ${o.y}px`;
+    return { el, box: clear && s.when ? { x: o.x - 18 * g.u, y: o.y - 34 * g.u, w: 36 * g.u, h: 16 * g.u, hold: 1 } : null };
+  });
+  over.replaceChildren(...dots.map((d) => d.el));
 }
 
 function refreshInner() {
@@ -298,20 +250,24 @@ function land() {
   for (const f of pages.children) f.classList.toggle('on', f === it?.frame);
   if (fresh) here.open(it);
   shape();
+  placeDots(it);
   if (!running.size) draw();
 }
 function shape() {
-  const { cx, ring, page, pod, u } = g;
+  const { cx, loop, page, pod, u } = g;
   innerEl.style.setProperty('--u', `${u}px`);
-  const w = ring.hw * 1.44, t = ring.hh * 0.74;
-  Object.assign(centre.style, { left: `${cx - w / 2}px`, top: `${ring.cy - t}px`, width: `${w}px`, height: `${t * 2}px` });
+  Object.assign(centre.style, { left: `${cx - 220 * u}px`, top: `${loop.cy - 214 * u}px`, width: `${440 * u}px`, height: `${424 * u}px` });
   Object.assign(pages.style, { left: `${cx - page.hw}px`, top: `${page.cy - page.hh}px`, width: `${page.hw * 2}px`, height: `${page.hh * 2}px` });
-  // Under a page, the name, the system's own bar and the clock share one line above the controls.
-  const paged = innerEl.classList.contains('paged'), wide = bar.firstChild ? page.hw * 1.44 : 0;
-  const line = (page.cy + page.hh + pod.cy - pod.h / 2) / 2;
-  Object.assign(where.style, { left: `${paged ? cx - wide / 2 - 14 * u : cx}px`, top: `${paged ? line : ring.cy - ring.hh + 26 * u}px` });
-  Object.assign(homeBtn.style, { left: `${paged ? cx + wide / 2 : cx}px`, top: `${paged ? line : ring.cy + ring.hh - 62 * u}px` });
+  // The area's name, its own bar and the time, which is the way home, share one line above the controls.
+  const paged = innerEl.classList.contains('paged'), wide = bar.firstChild && paged ? page.hw * 1.44 : 0;
+  const line = paged ? (page.cy + page.hh + pod.cy - pod.h / 2) / 2 : loop.cy + loop.ry - 2 * u;
+  // With nothing between them, the two are centred as one.
+  const slide = wide ? 0 : (homeBtn.offsetWidth - where.offsetWidth) / 2;
+  Object.assign(where.style, { left: `${cx - wide / 2 - 10 * u - slide}px`, top: `${line}px` });
+  Object.assign(homeBtn.style, { left: `${cx + wide / 2 - slide + (wide ? 12 * u : 0)}px`, top: `${line}px` });
   Object.assign(bar.style, { left: `${cx - wide / 2}px`, top: `${line}px`, width: `${wide}px` });
+  const across = wide + where.offsetWidth + homeBtn.offsetWidth + 10 * u;
+  Object.assign(wayBox, { x: cx - across / 2, y: line - 16 * u, w: across, h: 32 * u });
 }
 
 function spinTo(key) {
@@ -326,12 +282,14 @@ function go(id, key) {
   clearTimeout(opening);
   if (id === 'home') {
     if (!here) return;
+    const leaving = here;
     here.open(null);
     here = null; landed = null;
     document.body.dataset.at = 'home';
     homeEl.inert = false; innerEl.inert = true;
-    animate('turn', turn, 0, 560, (v) => { turn = v; });
-    animate('fly', p, 0, 560, (v) => { p = v; }, () => { if (!here) { list = []; centre.replaceChildren(); placeItems([], 0); } });
+    turn = 0;
+    door = home.door(g, home.find(leaving.id), swing(home.stops(), 0));
+    animate('fly', p, 0, 620, (v) => { p = v; }, () => { if (!here) { list = []; centre.replaceChildren(); placeItems([], 0); placeDots(null); } });
     ask.input.focus();
     return;
   }
@@ -351,20 +309,21 @@ function go(id, key) {
   if (from === sys && i >= 0 && at >= 0) { if (!running.has('spin')) pos = at; return spinTo(key); }
   running.delete('spin');
   pos = Math.max(0, i);
-  door = homeSpot(g, slotOf(sys) - turn);
+  door = home.door(g, home.find(id), swing(home.stops(), turn));
   homeEl.inert = true; innerEl.inert = false;
   if (document.activeElement && homeEl.contains(document.activeElement)) document.activeElement.blur();
   refreshInner();
-  animate('fly', from ? 0.3 : p, 1, 640, (v) => { p = v; });
+  animate('fly', from ? 0.4 : p, 1, 720, (v) => { p = v; });
 }
 
-/* ---------- turning the orbit: a dial with notches ---------- */
+/* ---------- turning the galaxy: a dial with notches ---------- */
 
 const notch = createNotch();
 const NOTCH = 240; // ms for one place
 const DWELL = 260; // ms at rest before a system opens
 let lock = 0, easeBack = 0;
 let lean = 0;
+let sample = null; // where it says this is sample data
 
 function step(d) {
   leanTo(0);
@@ -376,13 +335,16 @@ function step(d) {
   } else {
     clearTimeout(opening);
     const to = Math.round(running.get('turn')?.to ?? turn) + d;
+    const slot = ((to % 7) + 7) % 7, sys = systems[slot - 1];
+    home.coming.textContent = sys ? sys.title : '';
+    comingBox = sys && { x: g.cx - 90 * g.u, y: g.cy - 340 * g.u, w: 180 * g.u, h: 34 * g.u };
     animate('turn', turn, to, NOTCH, (v) => { turn = v; }, () => { opening = setTimeout(openTop, DWELL); });
   }
 }
 let opening = 0;
 function openTop() {
   const slot = ((Math.round(turn) % 7) + 7) % 7;
-  turn = slot > 3 ? slot - 7 : slot;
+  turn = slot;
   if (!here && slot) { lock = performance.now() + 640; go(systems[slot - 1].id); }
 }
 
@@ -486,9 +448,15 @@ onEvent('key', (k) => { if (k === 'k') openSearch(); else if (k === 'escape') go
 function redraw() { buildHome(); refreshInner(); controls.render(); if (!running.size) draw(); }
 watch(redraw);
 let sizing;
-addEventListener('resize', () => { cancelAnimationFrame(sizing); sizing = requestAnimationFrame(() => { g = geometry(innerWidth, innerHeight); sky.size(g); placeControls(); if (here) door = homeSpot(g, slotOf(here) - turn); redraw(); shape(); }); });
+addEventListener('resize', () => { cancelAnimationFrame(sizing); sizing = requestAnimationFrame(() => { g = geometry(innerWidth, innerHeight); size(); redraw(); if (here) { door = home.door(g, home.find(here.id), swing(home.stops(), turn)); shape(); } draw(); }); });
 setInterval(() => { if (!document.hidden) { tick(); if (!here && !running.size) redraw(); } }, 20000);
 
+let dpr = 1;
+function size() {
+  dpr = devicePixelRatio || 1; sky.size(g, dpr); placeControls();
+  const b = document.querySelector('.sample')?.getBoundingClientRect();
+  if (b) sample = { x: b.x, y: b.y, w: b.width, h: b.height, hold: 1 };
+}
 function placeControls() {
   const { pod, u } = g, el = $('controls');
   el.style.setProperty('--u', `${u}px`);
@@ -498,13 +466,12 @@ function placeControls() {
 const boot = await call('boot');
 Object.assign(state, { settings: boot.settings, topics: boot.topics, isMac: boot.isMac });
 await document.fonts.load('13px "Mona Sans"').catch(() => {});
-sky.size(g);
-placeControls();
+size();
 innerEl.inert = true;
 await call('loaded');
 changed();
 ask.input.focus();
-animate('reveal', 0, 1, 1100, (v) => { reveal = v; });
-if (isDemo) document.body.append(h('p', { class: 'sample' }, 'Sample data'));
+animate('reveal', reveal, 1, 1300, (v) => { reveal = v; });
+if (isDemo) { document.body.append(h('p', { class: 'sample' }, 'Sample data')); size(); }
 document.body.dataset.at = 'home';
 document.body.classList.add('ready');

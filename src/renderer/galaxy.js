@@ -1,118 +1,189 @@
-// The spiral galaxy behind everything. It is worked out pixel by pixel once, in short pieces so the
-// app never waits for it, and after that it is only ever moved.
+// The dust: about a hundred thousand stars, each with a place on the galaxy and a place on the loop an area
+// opens into. They are scattered once; after that the graphics chip moves them, and nothing is drawn
+// unless something moves.
+import { ARM, armRho, places, spot } from './orbit.js';
+
 const TAU = Math.PI * 2;
+const ACROSS = 48; // how finely the loop is described to the chip
+export const BOXES = 28; // pieces of type the dust can keep clear of at once
+
+/* ---------- scattering ---------- */
+
 function rand(seed) { return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646; }
-const canvasOf = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
-const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
-const breathe = () => new Promise((done) => setTimeout(done));
-const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+const r = rand(90210);
+const bell = () => (r() + r() + r() + r() - 2) * 0.86; // near enough to a normal spread
 
-/* ---------- noise ---------- */
-
-const N = 256, M = N - 1;
-const grid = new Float32Array(N * N);
-{ const r = rand(90210); for (let i = 0; i < grid.length; i++) grid[i] = r(); }
-
+const N = 128, grid = Float32Array.from({ length: N * N }, r);
 function noise(x, y) {
-  const xf = Math.floor(x), yf = Math.floor(y);
+  const xf = Math.floor(x), yf = Math.floor(y), M = N - 1;
   let u = x - xf, v = y - yf;
   u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
   const x0 = xf & M, x1 = (xf + 1) & M, y0 = (yf & M) * N, y1 = ((yf + 1) & M) * N;
-  const a = grid[y0 + x0], b = grid[y1 + x0];
-  const p = a + (grid[y0 + x1] - a) * u, q = b + (grid[y1 + x1] - b) * u;
+  const p = grid[y0 + x0] + (grid[y0 + x1] - grid[y0 + x0]) * u, q = grid[y1 + x0] + (grid[y1 + x1] - grid[y1 + x0]) * u;
   return p + (q - p) * v;
 }
-function fbm(x, y, oct) {
-  let s = 0, a = 0.5, t = 0;
-  for (let i = 0; i < oct; i++) { s += a * noise(x, y); t += a; a *= 0.52; const nx = x * 1.62 - y * 1.21 + 17.3; y = x * 1.21 + y * 1.62 + 9.1; x = nx; }
-  return s / t;
-}
-// Ridges: bright creases where the noise crosses its middle. They read as threads of dust.
-function ridge(x, y, oct) {
-  let s = 0, a = 0.5, t = 0;
-  for (let i = 0; i < oct; i++) { const n = 1 - Math.abs(2 * noise(x, y) - 1); s += a * n * n; t += a; a *= 0.55; const nx = x * 1.62 - y * 1.21 + 5.7; y = x * 1.21 + y * 1.62 + 31.4; x = nx; }
-  return s / t;
-}
+const cloud = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 9, y * 2.1 + 4) * 0.3 + noise(x * 4.3 + 31, y * 4.3 + 17) * 0.15;
 
-/* ---------- the galaxy ---------- */
-
-// Measured in screen heights, centred on the core, so it is drawn once and fits any window.
-const WIDE = 2.1, TALL = 1.12, TEX = 1240;
-const TILT = 0.56, LEAN = -0.3, WIND = 3.1;
-let galaxy;
-export const loadGalaxy = () => (galaxy ||= drawGalaxy());
-
-async function drawGalaxy() {
-  const w = TEX, h = Math.round((TEX * TALL) / WIDE);
-  const pic = canvasOf(w, h), c = pic.getContext('2d');
-  const img = c.createImageData(w, h), px = img.data, light = new Float32Array(w * h);
-  const cl = Math.cos(LEAN), sl = Math.sin(LEAN), r0 = rand(7);
-  let t0 = performance.now();
-  for (let j = 0; j < h; j++) {
-    if (performance.now() - t0 > 7) { await breathe(); t0 = performance.now(); }
-    const Y = (j / h - 0.5) * TALL;
-    for (let i = 0; i < w; i++) {
-      const X = (i / w - 0.5) * WIDE;
-      const x = X * cl + Y * sl, flat = -X * sl + Y * cl, y = flat / TILT;
-      const r = Math.hypot(x, y) + 1e-4;
-      const o = (j * w + i) * 4;
-      px[o + 3] = 255;
-      if (r > 1.42) continue;
-      // Unwind the disc: noise sampled in these coordinates is dragged out along the arms.
-      const soft = fbm(x * 2.6 + 40, y * 2.6 + 12, 3) - 0.5;
-      const edge = 1 - smooth(0.55, 1.25, r + soft * 0.4);
-      if (!edge) { px[o] = px[o + 1] = px[o + 2] = r0() * 1.6 - 0.8; continue; }
-      const ph = Math.atan2(y, x) - WIND * Math.log(r) + soft * 1.1;
-      const u = r * Math.cos(ph), v = r * Math.sin(ph);
-      const arm = Math.exp((Math.cos(2 * ph) - 1) * 1.5);
-      const spur = Math.exp((Math.cos(4 * ph + 1.1) - 1) * 2.2);
-      // Threads pulled along the arms, broken up by clumps that aren't.
-      const pulled = fbm(u * 9 + 3, v * 9 + 60, 3);
-      const clump = fbm(x * 15 + pulled * 2.2 + 8, y * 15 + 44, 5);
-      const cloud = smooth(0.24, 0.8, pulled * 0.45 + clump * 0.55);
-      const dense = smooth(0.45, 0.65, clump), knots = dense && dense * smooth(0.62, 0.86, fbm(x * 46 + 90, y * 46 + 21, 2));
-      const thread = ridge(u * 5 + clump * 0.5 + 70, v * 5 + clump * 0.5 + 33, 4);
-      const lane = Math.exp((Math.cos(2 * (ph - 0.5 - (clump - 0.5) * 0.35)) - 1) * 5);
-      // The near side of a tilted disc hangs its dust in front of the core.
-      const near = 1 + 0.5 * clamp(flat * 3, -1, 1);
-      const inDisc = smooth(0.08, 0.3, r);
-      const tau = near * inDisc * (lane * (0.25 + 2.3 * clump * smooth(0.3, 0.6, clump)) + 1.7 * smooth(0.36, 0.86, thread) * (0.35 + 0.65 * arm + 0.3 * spur) * (1 - 0.75 * smooth(0.45, 0.95, r)));
-      const disc = Math.exp(-r / 0.33) * edge;
-      const core = 1.7 * Math.exp(-Math.hypot(x, flat * 1.3) / 0.115);
-      const stars = disc * (0.16 + spur * 0.34 * cloud + arm * (0.26 + 1.5 * cloud + 2.4 * knots));
-      const L = core * Math.exp(-tau * 0.6) + stars * 1.55 * Math.exp(-tau);
-      light[j * w + i] = L;
-      // The mottle is all the stars too faint to see one by one.
-      const val = 255 * Math.pow(1 - Math.exp(-L * 1.55), 1.12) * (0.93 + 0.14 * r0()) + r0() * 1.6 - 0.8;
-      px[o] = px[o + 1] = px[o + 2] = val;
+function scatter() {
+  const out = [];
+  // phi, rho, area (-1 none, -2 far sky, or along and across one), depth, place on the loop, distance from it, size, light
+  const add = (phi, rho, area, size, light) => {
+    // On the loop each keeps roughly the angle it had, so the galaxy unwinds into it instead of scattering.
+    // Near the middle it joins a hard bright front with a trail behind, as in the arms; the rest carries on
+    // round once more, further out all the way, so what was one arm still ends as one.
+    const far = r() < (rho > 0.5 ? 0.8 : 0.22);
+    let t, d;
+    for (let i = 1; i < 12; i++) {
+      t = (phi / TAU + bell() * 0.03 * i + 9) % 1;
+      d = far ? 30 + 250 * t + bell() * (14 + 34 * t) : r() < 0.3 ? -Math.abs(bell()) * 4 : Math.abs(bell()) ** 1.5 * 22;
+      if (r() < (((cloud(t * 34, d * 0.07 + 50) - 0.28) * 3) ** 2 + 0.06) * (far ? Math.min(1, t * 9, (1 - t) * 6) : 1)) break;
     }
+    out.push(phi, rho, area, r(), t, d, size, light);
+  };
+  const size = () => 0.95 + r() ** 14 * 1.9;
+  // The arms: a hard bright front on the inside, trailing away behind, broken into clouds.
+  for (let i = 0; i < 260000 && out.length < 62000 * 8; i++) {
+    const arm = r() < 0.5 ? 0 : 1, x = -0.5 + 5.9 * r() ** 0.92, wide = 0.035 + 0.02 * x;
+    const d = r() < 0.3 ? -Math.abs(bell()) * wide * 0.35 : Math.abs(bell()) ** 1.3 * wide * 2.6;
+    const rho = armRho(x) + d;
+    if (rho < 0.012) continue;
+    const c = cloud(x * 5 + arm * 40, d * 26 + x * 1.5 + arm * 9);
+    if (r() > ((c - 0.3) * 3.4) ** 2 + 0.05) continue;
+    add(ARM.from + x + arm * Math.PI, rho, -1, size(), (0.15 + 0.85 * r() ** 2.8) * (d < 0 ? 1.2 : 1 - Math.min(0.6, d * 1.6)));
   }
-  c.putImageData(img, 0, 0);
-  const at = (X, Y) => { const i = Math.round((X / WIDE + 0.5) * w), j = Math.round((Y / TALL + 0.5) * h); return i < 0 || j < 0 || i >= w || j >= h ? 0 : light[j * w + i]; };
-  return { pic, at };
+  // The light around the dark middle, and the thin disc everything else floats in.
+  for (let i = 0; i < 15000; i++) add(r() * TAU, 0.004 + 0.034 * -Math.log(1 - r() * 0.98), -1, 0.95, 0.1 + 0.55 * r() ** 2.4);
+  for (let i = 0; i < 16000; i++) { const rho = 0.02 + 1.5 * r() ** 1.2, phi = r() * TAU; if (cloud(phi * 3, rho * 9) > 0.44) add(phi, rho, -1, size(), 0.07 + 0.3 * r() ** 3); }
+  // Each area gathers its own.
+  for (let area = 0; area < 6; area++) for (let i = 0; i < 2300; i++) add(bell() * 0.62, bell() * (r() < 0.6 ? 0.03 : 0.075), area, size(), 0.12 + 0.75 * r() ** 2.6);
+  // The glow of all the stars too faint to see one by one.
+  for (let i = 0; i < 460; i++) { const arm = r() < 0.5 ? 0 : 1, x = -0.3 + 5.4 * r() ** 0.8, rho = armRho(x) + 0.03 + Math.abs(bell()) * (0.02 + 0.03 * x); if (cloud(x * 5 + arm * 40, rho * 6) > 0.4) add(ARM.from + x + arm * Math.PI, rho, -1, 60 + r() * 70, 0.016 + 0.016 * r()); }
+  // The far sky.
+  for (let i = 0; i < 700; i++) add(r() * 2 - 1, r() * 2 - 1, -2, 0.9 + r() ** 6 * 1.1, 0.1 + 0.6 * r() ** 3);
+  // Shuffled, so that any part of the list is a thinner picture of the whole.
+  const n = out.length / 8, all = new Float32Array(out), one = new Float32Array(8);
+  for (let i = n - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); one.set(all.subarray(i * 8, i * 8 + 8)); all.copyWithin(i * 8, j * 8, j * 8 + 8); all.set(one, j * 8); }
+  return all;
 }
 
-// bleed: how much is drawn past each edge, for when the view leans over.
-export function drawBackdrop({ pic, at }, g, dpr, bleed) {
-  const { W, H } = g, { cx, cy } = g.home;
-  const out = canvasOf((W + bleed * 2) * dpr, (H + bleed * 2) * dpr), d = out.getContext('2d');
-  d.scale(dpr, dpr);
-  d.translate(bleed, bleed);
-  d.fillStyle = '#000'; d.fillRect(-bleed, -bleed, W + bleed * 2, H + bleed * 2);
-  d.imageSmoothingQuality = 'high';
-  d.drawImage(pic, cx - (WIDE / 2) * H, cy - (TALL / 2) * H, WIDE * H, TALL * H);
-  const r = rand(4021);
-  const speck = (x, y, s, v, a) => { d.fillStyle = `rgb(${v} ${v} ${v} / ${a})`; d.beginPath(); d.arc(x, y, s, 0, TAU); d.fill(); };
-  // Stars resolved in the arms: more where the galaxy is bright.
-  for (let i = 0, n = 0; i < 200000 && n < 15000; i++) {
-    const X = (r() - 0.5) * 2, Y = (r() - 0.5) * TALL, L = at(X, Y);
-    if (r() > L * 2) continue;
-    n++;
-    const s = 0.7 + r() ** 8 * 1.5;
-    d.fillStyle = `rgb(255 255 255 / ${(0.08 + r() ** 2.2 * 0.8).toFixed(2)})`;
-    if (s > 1.3) speck(cx + X * H, cy + Y * H, s / 2, 255, 0.85); else d.fillRect(cx + X * H, cy + Y * H, s, s);
+/* ---------- drawing ---------- */
+
+const VERT = `#version 300 es
+in vec4 a; in vec4 b;
+uniform vec2 half_; uniform float dpr, u, turn, wide, fly, zoom, open_, page, pos, count;
+uniform vec4 disc; uniform vec2 door; uniform vec4 area[6]; uniform vec4 span[6]; uniform vec4 path[${ACROSS + 1}]; uniform float knot[11];
+uniform vec4 box[${BOXES}]; uniform float hold[${BOXES}]; uniform int held;
+out float light; out float soft;
+void main() {
+  float depth = a.w, k = 1.;
+  vec2 p;
+  light = b.w;
+  if (a.z < -1.5) { p = a.xy * half_ * (1. + (zoom - 1.) * .12 * depth); }
+  else {
+    // Each star settles in its own time; e is how far it has got. Only the places it needs are worked out.
+    float e = smoothstep(0., 1., clamp(open_ * 1.45 - depth * .45, 0., 1.));
+    vec2 d = vec2(0.), q = vec2(0.);
+    if (a.z > -.5) light *= area[int(a.z)].z;
+    if (e < 1.) {
+      float phi = a.x, rho = a.y;
+      if (a.z > -.5) { vec4 c = area[int(a.z)], s = span[int(a.z)]; phi = c.x + a.x * s.x; rho = c.y + a.x * s.y + a.y; }
+      phi += turn;
+      d = vec2(sin(phi), -cos(phi) * disc.y) * exp(rho + wide) * disc.x;
+      d = vec2(d.x * disc.z - d.y * disc.w, d.x * disc.w + d.y * disc.z);
+      // Flying in: near stars rush past and look bigger as they go, far ones hardly move.
+      if (zoom > 1.) { float z = pow(zoom, .55 + .9 * depth); d = (d - door * fly) * z; k = 1. + (z - 1.) * .4 * (1. - e); }
+    }
+    if (e > 0.) {
+      float off = mod(b.x * count - pos + count * .5, count) - count * .5;
+      float s = clamp((off / count + .5) * ${ACROSS}., 0., ${ACROSS}. - .001);
+      vec4 l = mix(path[int(s)], path[int(s) + 1], fract(s));
+      q = l.xy + normalize(l.zw + 1e-5) * b.y * u;
+      light *= mix(1., smoothstep(0., 6., length(l.zw)), e); // at the very bottom the loop can stand still, and would draw a line
+      // Around each thing on the loop its dust gathers; between them it thins out.
+      float near = floor(off + pos + .5), away = off + pos - near;
+      float gather = exp(-away * away * 11.) * knot[int(clamp(near - floor(pos + .5) + 5., 0., 10.))];
+      light *= mix(1., b.y < 26. ? .14 + 1.15 * gather : .85, e);
+      if (b.z > 30.) light *= 1. - .6 * e;
+      // Beside a page the arm keeps close to the edge, and fades where the list stops.
+      light *= mix(1., (b.y < 26. ? 1. : .12) * smoothstep(0., .5, count * .5 - abs(off)), page * e);
+    }
+    p = mix(d, q, e);
   }
-  // The field in front of and behind it.
-  for (let i = 0; i < 900 * (W / H) / 1.6; i++) speck(r() * W, r() * H, 0.3 + r() ** 9 * 1.2, 255, 0.1 + r() ** 3 * 0.65);
-  return out;
+  // Dust thins to black wherever type sits.
+  for (int i = 0; i < held; i++) {
+    vec2 g = abs(p - box[i].xy) - box[i].zw;
+    light *= mix(1., smoothstep(0., 20., length(max(g, 0.)) / u), hold[i]);
+  }
+  float s = b.z * dpr * max(1., u) * k; soft = step(30., b.z);
+  gl_PointSize = s;
+  gl_Position = light < .004 ? vec4(2., 2., 2., 1.) : vec4(p / half_ * vec2(1., -1.), 0., 1.);
+}`;
+const FRAG = `#version 300 es
+precision mediump float;
+in float light; in float soft; uniform float bright; out vec4 c;
+void main() { vec2 d = gl_PointCoord - .5; c = vec4(vec3(light * bright * mix(smoothstep(.56, .3, length(d)), pow(max(0., 1. - 2. * length(d)), 2.), soft)), 1.); }`;
+
+export function createGalaxy(canvas) {
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power' });
+  if (!gl) return { size() {}, draw() {} }; // everything can still be read and used on plain black
+  const stars = scatter();
+  let at, dpr = 1, last;
+  // A Mac that can't keep up draws fewer stars while they move, a little brighter, and
+  // all of them once they have been still for a moment, so that never gets in the way of the next flick.
+  let share = 1, slow = 0, resting = 0, before = 0; // before: when the last star moved, or 0 at rest
+
+  function load() {
+    const prog = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      gl.attachShader(prog, s);
+    }
+    gl.linkProgram(prog); gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, stars, gl.STATIC_DRAW);
+    ['a', 'b'].forEach((n, i) => { const l = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 32, i * 16); });
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    const known = new Map();
+    at = (n) => { if (!known.has(n)) known.set(n, gl.getUniformLocation(prog, n)); return known.get(n); };
+  }
+  load();
+  canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+  canvas.addEventListener('webglcontextrestored', () => { load(); if (last) draw(last, true); });
+
+  const path = new Float32Array((ACROSS + 1) * 4), boxes = new Float32Array(BOXES * 4), holds = new Float32Array(BOXES);
+  function draw(f, all = share === 1) {
+    last = f;
+    clearTimeout(resting);
+    if (!f.moving && !all) resting = setTimeout(() => draw(f, true), 400);
+    const now = performance.now(), took = now - before;
+    slow = before && took > 19 ? slow + 1 : 0;
+    if (slow > 2) { share = Math.max(0.25, share * Math.max(0.3, Math.min(0.7, 16 / took))); slow = 0; }
+    before = f.moving ? now : 0;
+    const part = all ? 1 : share;
+    const { g } = f, { R, tilt, lean } = g.home, count = places(f.n);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    const set = (n, ...v) => gl[`uniform${v.length}f`](at(n), ...v);
+    set('half_', g.W / 2, g.H / 2); set('dpr', dpr); set('u', g.u); set('disc', R, tilt, Math.cos(lean), Math.sin(lean));
+    set('turn', f.turn); set('wide', f.wide); set('fly', f.p); set('zoom', f.zoom); set('open_', f.p); set('door', f.door.x, f.door.y);
+    set('page', f.q); set('pos', f.pos); set('count', count); set('bright', f.bright * part ** -0.45);
+    gl.uniform4fv(at('area'), f.areas); gl.uniform4fv(at('span'), f.spans);
+    if (f.p) {
+      const p = Array.from({ length: ACROSS + 1 }, (_, i) => spot(g, (i / ACROSS - 0.5) * count, f.n > 9 ? 9 : f.n, f.q));
+      p[0].x = p[ACROSS].x; p[0].y = p[ACROSS].y;
+      for (let i = 0; i <= ACROSS; i++) {
+        const m = p[(i + ACROSS - 1) % ACROSS], o = p[(i + 1) % ACROSS];
+        path.set([p[i].x - g.cx, p[i].y - g.cy, o.y - m.y, m.x - o.x], i * 4);
+      }
+      gl.uniform4fv(at('path'), path);
+      gl.uniform1fv(at('knot'), f.knots);
+    }
+    const held = f.boxes.filter((b) => b.hold > 0.01).slice(0, BOXES);
+    held.forEach((b, i) => { boxes.set([b.x + b.w / 2 - g.cx, b.y + b.h / 2 - g.cy, b.w / 2, b.h / 2], i * 4); holds[i] = b.hold; });
+    gl.uniform4fv(at('box'), boxes); gl.uniform1fv(at('hold'), holds); gl.uniform1i(at('held'), held.length);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.POINTS, 0, Math.round((stars.length / 8) * part));
+  }
+  return { draw: (f) => draw(f), size(g, d) { dpr = d; canvas.width = g.W * d; canvas.height = g.H * d; } };
 }

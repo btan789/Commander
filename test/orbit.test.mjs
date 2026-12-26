@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { geometry, spot, homeSpot, offset, clampTo, indexAt } from '../src/renderer/orbit.js';
+import { geometry, project, unproject, shore, swing, armRho, ARM, TOP, spot, offset, clampTo, indexAt, wraps } from '../src/renderer/orbit.js';
 
-test('the top of the orbit is directly above the middle', () => {
+const TAU = Math.PI * 2;
+const SCREENS = [[1280, 720], [1280, 800], [1440, 900], [1512, 982], [1920, 1080], [2560, 1440], [3440, 1440]];
+const near = (a, b, by = 0.01) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
+
+test('what is open sits directly above the middle', () => {
   const g = geometry(1440, 900);
-  for (const q of [0, 1]) { const s = spot(g, 0, 9, q); assert.ok(Math.abs(s.x - 720) < 0.01 && s.y < 100); }
-  assert.ok(homeSpot(g, 0).y < g.home.cy - g.home.R);
+  for (const q of [0, 1]) { const s = spot(g, 0, 9, q); assert.ok(Math.abs(s.x - 720) < 0.01 && s.y < 120); }
 });
 
 test('short lists wrap, long ones have ends', () => {
@@ -15,47 +18,73 @@ test('short lists wrap, long ones have ends', () => {
   assert.equal(clampTo(-2, 9), -2);
   assert.equal(indexAt(-1, 9), 8);
   assert.equal(indexAt(0, 0), -1);
+  assert.ok(wraps(9) && !wraps(10) && !wraps(1));
 });
 
-test('nothing on the orbit covers the middle, on any common screen', () => {
-  for (const [w, h] of [[1280, 720], [1440, 900], [1512, 982], [1920, 1080], [2560, 1440]]) {
+test('a place on the galaxy and a place in the window are the same place', () => {
+  const g = geometry(1440, 900);
+  for (const [x, y] of [[300, 40], [-210, 180], [15, -260]]) { const { phi, rho } = unproject(g, x, y), o = project(g, phi, rho); near(o.x, x); near(o.y, y); }
+});
+
+test('the arms stay clear of the time and the search box', () => {
+  for (const [w, h] of SCREENS) {
+    const g = geometry(w, h);
+    for (let a = 0; a < TAU; a += 0.05) {
+      const o = project(g, a, 0); // the edge of the dark middle
+      assert.ok(Math.abs(o.x) > 165 * g.u || Math.abs(o.y) > 112 * g.u, `${w}x${h} at ${a.toFixed(2)}`);
+    }
+    for (let x = 0; x < 5; x += 0.1) assert.ok(armRho(x) > 0);
+  }
+});
+
+test('type at home starts on the arm, with room for it on every screen', () => {
+  for (const [w, h] of SCREENS) {
+    const g = geometry(w, h);
+    for (let y = -240; y <= 260; y += 20) {
+      const right = shore(g, y * g.u, 1), left = shore(g, y * g.u, -1);
+      near(left, -shore(g, -y * g.u, 1)); // the left arm is the right one turned half way round
+      assert.ok(right > 0 && left < 0);
+      for (const x of [right, -left]) assert.ok(g.W / 2 - 37 * g.u - x > 200 * g.u, `${w}x${h} at ${y}: ${Math.round((g.W / 2 - x) / g.u)}u`);
+    }
+  }
+});
+
+test('each flick brings one area straight above the middle, and seven come back round', () => {
+  const stops = [0.8, 1.6, 2.4, 3.9, 4.7, 5.5];
+  near(swing(stops, 0), 0);
+  stops.forEach((phi, i) => near(Math.sin((phi + swing(stops, i + 1) - TOP) / 2), 0));
+  near(swing(stops, 7), -TAU);
+  near(swing(stops, -1) - swing(stops, 6), TAU);
+  for (let t = -7; t < 14; t += 0.1) assert.ok(swing(stops, t + 0.1) < swing(stops, t), 'it only ever turns one way');
+  // Straight above, wherever on the arm the area is.
+  const g = geometry(1440, 900), o = project(g, TOP, armRho(1));
+  assert.ok(Math.abs(o.x) < 30 * g.u && o.y < 0);
+  assert.ok(ARM.from < 0);
+});
+
+test('nothing around an open area covers what is read in it', () => {
+  for (const [w, h] of SCREENS) {
     const g = geometry(w, h);
     for (let k = -4; k <= 4; k += 0.25) {
       const r = spot(g, k, 30, 0), p = spot(g, k, 30, 1);
-      assert.ok(Math.hypot(r.x - g.cx, r.y - g.ring.cy) > g.ring.hw + 12, `ring ${w} ${k}`);
-      assert.ok(Math.abs(p.x - g.cx) > g.page.hw + 8 || Math.abs(p.y - g.page.cy) > g.page.hh + 8, `page ${w} ${k}`);
+      if (r.alpha) assert.ok(Math.abs(r.x - g.cx) > 222 * g.u || Math.abs(r.y - g.loop.cy) > 214 * g.u, `loop ${w}x${h} ${k}`);
+      assert.ok(Math.abs(p.x - g.cx) > g.page.hw + 8 || Math.abs(p.y - g.page.cy) > g.page.hh + 8, `page ${w}x${h} ${k}`);
     }
   }
 });
 
-test('bodies fit the window and never touch each other or the middle', () => {
-  const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r;
-  const inWindow = (g, b) => Math.min(b.x, b.y, g.W - b.x, g.H - b.y) - b.r;
-  for (const [w, h] of [[1280, 720], [1280, 800], [1440, 900], [1512, 982], [1920, 1080], [2560, 1440], [3440, 1440]]) {
-    const g = geometry(w, h);
-    const ring = { x: g.cx, y: g.home.cy, r: g.home.R + g.home.band / 2 }, open = { x: g.cx, y: g.ring.cy, r: g.ring.R };
-    const check = (list, middle, name) => list.forEach((a, i) => {
-      assert.ok(inWindow(g, a) > 4, `${name} ${w}x${h} body ${i} leaves the window`);
-      if (middle) assert.ok(apart(a, middle) > 8, `${name} ${w}x${h} body ${i} touches the middle`);
-      list.slice(i + 1).forEach((b, j) => assert.ok(apart(a, b) > 6, `${name} ${w}x${h} bodies ${i} and ${i + 1 + j} touch`));
-    });
-    check([1, 2, 3, 4, 5, 6].map((k) => homeSpot(g, k)), ring, 'home');
-    for (const n of [2, 3, 4, 5, 6, 7, 8, 9]) check(Array.from({ length: n }, (_, i) => spot(g, offset(i, 0, n), n, 0)), open, `ring of ${n}`);
-    const page = Array.from({ length: 9 }, (_, i) => spot(g, offset(i, 0, 9), 9, 1)).slice(1);
-    check(page, null, 'page');
-    for (const b of page) assert.ok(Math.abs(b.x - g.cx) - b.r > g.page.hw + 4, `page ${w}x${h}`);
-  }
-});
-
-test('nothing comes to rest on the controls', () => {
-  for (const [w, h] of [[1280, 720], [1280, 800], [1440, 900], [1512, 982], [1920, 1080], [2560, 1440], [3440, 1440]]) {
-    const g = geometry(w, h), { pod } = g;
-    const clear = (b) => Math.hypot(Math.max(0, Math.abs(b.x - pod.cx) - pod.w / 2), Math.max(0, Math.abs(b.y - pod.cy) - pod.h / 2)) - b.r;
-    for (let slot = 1; slot <= 6; slot++) assert.ok(clear(homeSpot(g, slot)) > 4, `home ${w}x${h} ${slot}`);
-    for (const q of [0, 1]) for (let n = 1; n <= 14; n++) for (let at = 0; at < n; at++) for (let i = 0; i < n; i++) {
-      const b = spot(g, offset(i, at, n), n, q);
-      if (b.alpha > 0) assert.ok(clear(b) > 4, `${q ? 'page' : 'ring'} ${w}x${h}: ${i} of ${n} with ${at} open`);
+test('stars around an open area stay in the window, apart, and off the controls and the way home', () => {
+  for (const [w, h] of SCREENS) {
+    const g = geometry(w, h), { pod, u } = g;
+    for (const q of [0, 1]) for (let n = 2; n <= 14; n++) for (let at = 0; at < n; at++) {
+      const all = Array.from({ length: n }, (_, i) => spot(g, offset(i, at, n), n, q)).filter((s) => s.alpha > 0.05);
+      all.forEach((a, i) => {
+        const name = `${q ? 'page' : 'loop'} ${w}x${h}: ${i} of ${n} with ${at} open`;
+        assert.ok(Math.min(a.x, a.y, g.W - a.x, g.H - a.y) > 16 * u, `${name} leaves the window`);
+        assert.ok(Math.abs(a.x - pod.cx) > pod.w / 2 || pod.cy - pod.h / 2 - a.y > 16 * u, `${name} is on the controls`);
+        if (!q) assert.ok(Math.abs(a.x - g.cx) > 96 * u || a.y < g.loop.cy, `${name} is on the way home`);
+        all.slice(i + 1).forEach((b) => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 60 * u, `${name} touches another`));
+      });
     }
-    assert.ok(pod.cy - pod.h / 2 - Math.max(g.page.cy + g.page.hh, g.ring.cy + g.ring.R) > 40 * g.u, `room above the controls ${w}x${h}`);
   }
 });

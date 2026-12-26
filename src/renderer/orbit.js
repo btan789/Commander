@@ -1,91 +1,84 @@
-// Where things sit. Offset 0 is the top of the orbit; positive offsets run clockwise.
+// Where things sit. One place decides it for the dust, the stars and the type beside them.
+// At home everything is measured on the tilted disc of the galaxy: phi is the angle round it, clockwise
+// from the top, and rho how far out, as a logarithm, where 0 is the edge of the dark middle.
+// u is one design pixel: the layout is drawn at 1280 by 720 and grows with the window.
 const mix = (a, b, t) => a + (b - a) * t;
+const TAU = Math.PI * 2;
 export const SLOTS = 9;
 
-// Big round bodies pulled in close to a big ring. u is one design pixel: the layout is drawn
-// at 1280 by 720 and grows with the window.
-function pack({ W, H, u, R, B, gap, spread }) {
-  const cx = W / 2, cy = H / 2, room = H / 2 - 14 * u, near = R + gap;
-  // The first and last on each side reach the edge of the window exactly.
-  const corner = Math.acos((room - B) / (near + B));
-  return { cx, cy, R, B, near, room, corner, spread };
-}
-
-// A body resting against the ring at angle a, as big as the window allows there.
-function rest(o, a) {
-  const c = Math.abs(Math.cos(a));
-  const r = Math.min(o.B, (o.room - o.near * c) / (1 + c));
-  const mid = Math.min(1, Math.max(0, (Math.abs(Math.sin(a)) - Math.sin(o.corner)) / (o.full - Math.sin(o.corner))));
-  const d = o.near + r + o.spread * mid * mid * (3 - 2 * mid);
-  return { x: o.cx + Math.sin(a) * d, y: o.cy - Math.cos(a) * d, r };
-}
-
-// Read a list of stops at a fractional place.
-const along = (stops, k) => { const i = Math.min(stops.length - 2, Math.floor(k)); const [a, b] = [stops[i], stops[i + 1]]; return mix(a[1], b[1], (k - a[0]) / (b[0] - a[0])); };
-
 export function geometry(W, H) {
-  const cx = W / 2;
-  const u = Math.min(H / 720, W / 1180);
-  const home = pack({ W, H, u, R: 210 * u, B: 125 * u, gap: 34 * u, spread: 76 * u });
-  home.full = 1;
-  // The line drawn through the bodies' centres.
-  home.rx = home.near + home.B + home.spread; home.ry = (home.near + home.room) / 2;
-  const ring = pack({ W, H, u, R: 250 * u, B: 96 * u, gap: 14 * u, spread: 52 * u });
-  ring.second = Math.PI * 0.419;
-  ring.full = Math.sin(ring.second);
-  const page = { cx, cy: H * 0.452, hw: W * 0.31, hh: H * 0.36 };
+  const u = Math.min(H / 720, W / 1180), cx = W / 2, cy = H / 2;
   return {
-    W, H, cx, u,
-    // Home: the day in the middle, three systems tucked against each side of it.
-    home: { ...home, band: 22 * u },
-    // Open: a ring you read inside, or a page when round won't do.
-    ring: { ...ring, hw: ring.R, hh: ring.R },
+    W, H, u, cx, cy,
+    home: { R: 256 * u, tilt: 0.655, lean: -0.2 },
+    // Open: one loop of an arm around whatever is being read, or two banks beside a page.
+    loop: { cy: cy - 12 * u, rx: 334 * u, ry: 268 * u, round: 0.88 },
+    page: { cy: H * 0.452, hw: W * 0.31, hh: H * 0.36, step: H * 0.205 },
     // The controls: always here, whatever is open.
-    pod: { cx, cy: H - 32 * u, w: 296 * u, h: 40 * u },
-    page: { ...page, B: Math.min(H * 0.114, (cx - page.hw) / 2 - 10 * u), step: H * 0.243 },
+    pod: { cx, cy: H - 32 * u, w: 250 * u, h: 36 * u },
   };
 }
 
-// The top is kept clear for whatever is being turned to; the rest pack in at the sides.
-export const homeSpot = (g, slot) => {
-  const k = ((((slot + 3.5) % 7) + 7) % 7) - 3.5, c = g.home.corner;
-  return rest(g.home, Math.sign(k) * along([[0, 0], [1, c], [2, Math.PI / 2], [3, Math.PI - c], [3.5, Math.PI]], Math.abs(k)));
-};
+/* ---------- the disc ---------- */
+
+// Two arms, half a turn apart. They hug the middle for half a turn, then let go and open out.
+export const ARM = { from: -0.35, a: 0.03, b: 0.125, c: 0.12, x1: 2.9 };
+export const armRho = (x) => ARM.a + ARM.b * x + ARM.c * Math.max(0, x - ARM.x1) ** 2;
+
+// From the disc to the window, measured from the middle, and back.
+export function project({ home: { R, tilt, lean } }, phi, rho) {
+  const r = Math.exp(rho) * R, X = Math.sin(phi) * r, Y = -Math.cos(phi) * r * tilt;
+  return { x: X * Math.cos(lean) - Y * Math.sin(lean), y: X * Math.sin(lean) + Y * Math.cos(lean) };
+}
+export function unproject({ home: { R, tilt, lean } }, x, y) {
+  const X = x * Math.cos(lean) + y * Math.sin(lean), Y = (y * Math.cos(lean) - x * Math.sin(lean)) / tilt;
+  return { phi: Math.atan2(X, -Y), rho: Math.log(Math.hypot(X, Y) / R) };
+}
+
+// Type starts where the arm is: how far out that is at height y, on the right (1) or the left (-1).
+// The left side is the right one turned half way round, as the arms are.
+export function shore(g, y, side) {
+  let a = 1.1, b = 3.3; // the stretch of an arm that runs down one side
+  const at = (x) => project(g, ARM.from + x, armRho(x));
+  const v = y * side;
+  if (v <= at(a).y) return at(a).x * side;
+  if (v >= at(b).y) return at(b).x * side;
+  for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (at(m).y < v) a = m; else b = m; }
+  return at(a).x * side;
+}
+
+// How far the galaxy has turned. stops: the angle of each area, in order; each full turn passes 7 places,
+// the first of which is home itself.
+export const TOP = 0.129; // the angle that lands straight above the middle
+export function swing(stops, turn) {
+  const all = [0, ...stops.map((p) => (((p - TOP) % TAU) + TAU) % TAU), TAU];
+  const lap = Math.floor(turn / 7), t = turn - lap * 7, i = Math.min(6, Math.floor(t));
+  return -(lap * TAU + mix(all[i], all[i + 1], t - i));
+}
+
+/* ---------- inside an area ---------- */
 
 // How far round a side something is, where 4.5 is the very bottom. Nothing comes to rest there, because
-// that's where the controls are: with an even number, the left side holds one more than the right.
+// that's where the way home is: with an even number, the left side holds one more than the right.
 const round = (off, count) => {
   const side = off < 0 ? Math.floor(count / 2) : Math.ceil(count / 2) - 1;
   return Math.min(4.5, (Math.abs(off) / (side + 0.5)) * 4.5);
 };
+export const places = (n) => Math.min(SLOTS, Math.max(n, 3));
 
-function ringSpot(g, off, count) {
-  const { corner: c, second: s } = g.ring;
-  const k = round(off, count);
-  return rest(g.ring, Math.sign(off) * along([[0, 0], [1, c], [2, s], [3, Math.PI - s], [4, Math.PI - c], [4.5, Math.PI]], k));
-}
-
-function pageSpot(g, off) {
-  const { cx, cy, hw, hh, B, step } = g.page;
-  const s = Math.sign(off), k = Math.abs(off);
-  const side = (hw + g.cx) / 2, first = g.H / 2 - step * 1.5;
-  if (k < 1) {
-    // Along the top edge, then down past the corner.
-    const across = Math.min(1, k * 2), down = Math.max(0, k * 2 - 1);
-    return { x: cx + s * across * side, y: mix(cy - hh - 26, first, down), r: mix(B * 0.3, B, down) };
-  }
-  return { x: cx + s * side, y: first + (k - 1) * step, r: B };
-}
-
-// q: 0 is the ring, 1 is the page. n is how many items there are in all.
+// Offset 0 is the top; positive offsets run clockwise. q: 0 is the loop, 1 is beside a page.
 export function spot(g, off, n, q) {
-  const count = Math.min(SLOTS, Math.max(n, 3));
-  const a = ringSpot(g, off, count);
-  const b = pageSpot(g, off);
-  const limit = n > SLOTS ? SLOTS / 2 : count / 2 + 0.01;
-  // What goes round the bottom dips out of sight behind the controls.
-  const fade = n > SLOTS ? Math.min(1, Math.max(0, (limit - Math.abs(off)) * 2)) : Math.min(1, (4.5 - round(off, count)) * 2.2);
-  return { x: mix(a.x, b.x, q), y: mix(a.y, b.y, q), r: mix(a.r, b.r, q), alpha: Math.min(fade, mix(1, Math.min(1, Math.max(0, 4.5 - Math.abs(off)) * 2), q)) };
+  const count = places(n), k = round(off, count), s = Math.sign(off) || 1;
+  const { loop, page, cx } = g, a = (k / 4.5) * Math.PI;
+  const bend = (v, r) => r * Math.sign(v) * Math.abs(v) ** loop.round;
+  const ring = { x: cx + s * bend(Math.sin(a), loop.rx), y: loop.cy - bend(Math.cos(a), loop.ry) };
+  // Along the top of the page, then down past the corner.
+  const o = Math.abs(off), edge = page.hw + 26 * g.u, top = page.cy - page.hh - 24 * g.u, first = page.cy - page.step * 1.5;
+  const bank = { x: cx + s * edge * Math.min(1, o * 1.6), y: o < 1 ? mix(top, first, Math.max(0, (o - 0.4) / 0.6)) : first + (o - 1) * page.step };
+  // What goes round the bottom dips out of sight.
+  const limit = n > SLOTS ? SLOTS / 2 : 9;
+  const fade = Math.min(1, (4.5 - k) * 2.2, Math.max(0, (limit - o) * 2));
+  return { x: mix(ring.x, bank.x, q), y: mix(ring.y, bank.y, q), alpha: mix(fade, Math.min(1, Math.max(0, 4.5 - o) * 3), q), side: s };
 }
 
 // A short list goes all the way round and wraps. A long one has two ends.

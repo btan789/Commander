@@ -117,16 +117,18 @@ test('settings: a clear first step, then what is connected, then what is stuck',
   globalThis.document = { createElement: () => ({ style: { setProperty() {} }, addEventListener() {}, setAttribute() {}, append() {} }) };
   const settings = createMac({ go() {} });
   state.settings = { services: [], searchEngine: 'google', assistant: 'claude', hotkey: 'Alt+Space' };
-  assert.deepEqual(settings.glance().moons.map((m) => m.item), ['mail']);
+  assert.equal(settings.glance().stars.find((s) => s.text).item, 'mail'); // the only thing written out, and it matters most
+  assert.equal(settings.glance().weight, 1);
   assert.equal(settings.items()[0].key, 'mail');
   assert.ok(settings.items().length <= 9);
   state.settings = { ...state.settings, mail: true, calendar: true, services: ['slack'] };
   state.system = { storage: { total: 500e9, free: 120e9 } };
-  assert.deepEqual(settings.glance().moons.map((m) => m.item), ['mail', 'calendar', 'services']);
-  assert.equal(settings.glance().alert, false);
+  assert.deepEqual(settings.glance().stars.map((s) => s.item), ['mail', 'calendar', 'services']);
+  assert.equal(settings.glance().line, '120 GB free');
+  assert.ok(settings.glance().weight < 0.45 && !settings.glance().stars.some((s) => s.text)); // nothing to do, so one quiet line
   state.errors = { calendar: { code: 'calendar', message: 'x' } };
-  assert.deepEqual(settings.glance().moons.map((m) => m.item), ['calendar']);
-  assert.equal(settings.glance().note, 'Needs permission');
+  assert.deepEqual(settings.glance().stars.filter((s) => s.text).map((s) => s.text), ['Calendar needs permission']);
+  assert.ok(settings.glance().weight >= 0.6);
   assert.equal(settings.items().find((i) => i.key === 'calendar').note, 'Needs permission');
   assert.ok(HOTKEYS['Alt+Space']);
 });

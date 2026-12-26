@@ -2,7 +2,6 @@
 import { h, fill, ago } from '../util.js';
 import { state, saveTopics, flushTopics, changed, onEvent, toast } from '../state.js';
 import { ASSISTANTS } from '../services.js';
-import { brightness } from '../shared.js';
 import { sheet, selected } from '../web.js';
 import { address, addNote, brief, clipping, host, isWeb, latestTopic, linkAt, nameFor, neighbour, newest, passing, searched, split, tidy, whyNot } from './topics.js';
 
@@ -419,9 +418,9 @@ export function createResearch({ go }) {
 
   return {
     id: 'research', title: 'Research', items, centre, open, sync, enter, find, bar: () => el,
-    glance: () => {
+    glance() {
       const t = [...state.topics].sort((a, b) => b.updated - a.updated);
-      return { note: t.length ? `${t.length} ${t.length === 1 ? 'topic' : 'topics'}` : 'Search the web to start', moons: t.slice(0, 7).map((x, i) => ({ key: x.id, row: i < 2 && { text: x.title, lead: i === 0, wrap: i === 0 }, label: x.title, r: 4, v: brightness(x.updated) })) };
+      return { weight: 0.3, line: t.length ? t[0].title : 'Search the web to start', stars: t.slice(0, 9).map((x, i) => ({ key: x.id, label: x.title, v: i ? 0.3 : 0.6 })) };
     },
   };
 }
