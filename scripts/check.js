@@ -15,6 +15,8 @@ fs.writeFileSync(path.join(home, 'settings.json'), JSON.stringify({ setupDone: t
 const { app, BrowserWindow, webContents } = require('electron');
 require('../src/main/main.js');
 const isMac = process.platform === 'darwin';
+// Without a graphics chip the galaxy is drawn in software, so the pictures show it.
+if (!isMac) for (const [k, v] of [['use-angle', 'swiftshader'], ['enable-unsafe-swiftshader'], ['ignore-gpu-blocklist']]) app.commandLine.appendSwitch(k, v || '');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 const say = (ok, name, detail = '') => { if (!ok) failed++; console.log(`::${ok ? 'notice' : 'error'} title=${ok ? 'pass' : 'FAIL'}::${name} ${detail}`); };
@@ -41,6 +43,7 @@ app.whenReady().then(async () => {
   const shot = async (n) => fs.writeFileSync(path.join(out, `${n}.png`), (await win.webContents.capturePage()).toPNG());
 
   await step('starts at home', async () => { await until(async () => (await js('document.body.classList.contains("ready") && document.body.dataset.at')) === 'home', 'not ready'); return win.getBounds(); });
+  await wait(2500); // the galaxy comes in
   await shot('home');
   await step('no sample data in the real app', async () => must(!(await js('document.body.innerText')).includes('Priya'), 'sample data shown') && true);
   await step('page cannot reach Node', async () => must((await js('typeof require + typeof process')) === 'undefinedundefined', 'exposed') && true);
