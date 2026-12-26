@@ -227,8 +227,8 @@ export function createDay({ go }) {
       if (!first) {
         if (whole) return { weight: 0.15, line: `${whole.title || 'No title'}, all day`, stars: [{ key: whole.id, label: '', v: 0.45 }] };
         const later = (state.calendar || []).filter((e) => !e.allDay && e.start > now).sort((a, b) => a.start - b.start)[0];
-        const line = later ? `${dayName(later.start)} at ${time(later.start)}, ${later.title || 'No title'}` : state.calendar ? 'Nothing coming up' : !state.settings.calendar ? 'Connect your calendar' : state.errors.calendar ? 'Can’t read your calendar' : '';
-        return { weight: 0.15, line, next: later?.id, stars: [{ key: later?.id || 'day', label: '', v: later ? 0.45 : 0.3 }] };
+        if (later) return { weight: 0.45, line: dayName(later.start), next: later.id, stars: [{ key: later.id, label: `${later.title || 'No title'}, ${time(later.start)} to ${time(later.end)}`, text: `${time(later.start)} ${later.title || 'No title'}`, v: 0.45 }] };
+        return { weight: 0.15, line: state.calendar ? 'Nothing coming up' : !state.settings.calendar ? 'Not connected' : state.errors.calendar ? 'Can’t read your calendar' : '', stars: [{ key: 'day', label: '', v: 0.3 }] };
       }
       const place = (first.location || '').split(/\s*\n\s*/).find((l) => l && !/^https?:/i.test(l)), soon = first.start - now;
       const star = (e, i) => {

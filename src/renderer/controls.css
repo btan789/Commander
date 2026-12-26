@@ -72,7 +72,7 @@
 .pod .round:not([aria-pressed=true]):hover .ball { background: #3a3a3a; }
 .pod button.ball:active, .pod .round:active .ball { transform: scale(.94); }
 
-.pod .music { flex: none; width: calc(var(--u) * 236); padding: 0 calc(var(--u) * 14); text-align: center; }
+.pod .music { flex: none; width: calc(var(--u) * 236); padding: 0 calc(var(--u) * 2); text-align: center; }
 .pod .song { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: calc(var(--u) * 20); }
 .pod .song b { font-size: calc(var(--u) * 16); font-weight: 640; }
 .pod-by { font-size: calc(var(--u) * 14.5); color: #b4b4b4; }
@@ -86,8 +86,8 @@
 .pod-side { display: flex; }
 .pod .round { width: calc(var(--u) * 71); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 3); font-size: calc(var(--u) * 13.5); line-height: calc(var(--u) * 16); white-space: nowrap; color: #dcdcdc; }
 .pod .round:hover { color: #fff; }
-.pod .round:first-child:nth-last-child(3) { width: max-content; margin-right: calc(var(--u) * 7); }
-.pod .round small { display: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: inherit; }
+.pod .round:first-child:nth-last-child(3) { width: max-content; margin-right: calc(var(--u) * 14); }
+.pod .round small { display: none; max-width: calc(100% + var(--u) * 14); margin-inline: calc(var(--u) * -7); overflow: hidden; text-overflow: ellipsis; font-size: inherit; }
 .pod .round:is(:hover, :focus-visible):has(small:not(:empty)) small { display: block; }
 .pod .round:is(:hover, :focus-visible):has(small:not(:empty)) span:not(.ball) { display: none; }
 

@@ -21,6 +21,8 @@ export function fill(el, ...kids) {
   if (key) el.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
 }
 
+// One whole word less, and a sign that there was more.
+export const shorter = (s) => s.replace(/[\s,.:;]+\S*$/, '…');
 export const time = (ts) => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 export const dayName = (ts, now = Date.now()) => {
   const d = Math.round((new Date(ts).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86400000);

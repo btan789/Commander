@@ -296,7 +296,7 @@ export function createMessages({ go }) {
         ...(m.unread && i < (unread.length > 4 ? 3 : 4) && { text: count(m) > 1 ? `${count(m)} in ${m.from}` : `${m.from} ${by(m, unread)}`.trim(), more: i === 0 && m.kind !== 'service' && (m.subject || m.text) }) });
       return {
         weight: !on ? 0.1 : unread.length ? (Date.now() - unread[0].ts < 3600000 ? 0.8 : 0.65) : 0.25,
-        line: !on ? 'Connect your accounts' : unread.length ? `${n} unread${bad && `, can’t read ${bad}`}` : bad ? `Can’t read your ${bad}` : list.length ? 'All caught up' : '',
+        line: !on ? 'Not connected' : unread.length ? `${n} unread${bad && `, can’t read ${bad}`}` : bad ? `Can’t read your ${bad}` : list.length ? 'All caught up' : '',
         stars: (unread.length ? unread.slice(0, 40) : list.slice(0, 1)).map(star), // what's been read makes no claim on anyone
       };
     },

@@ -68,8 +68,8 @@ input::placeholder, textarea::placeholder { color: #8c8c8c; opacity: 1; }
 .system.left .row::before { inset: 0 auto 0 100%; }
 .system :is(.row, .name) { display: block; padding-bottom: calc(var(--u) * 5); font-size: calc(var(--u) * 16); line-height: 1.28; color: #e4e4e4; }
 .system .row b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 560; font-size: calc(var(--u) * 17); line-height: 1.28; }
-.system .row small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: calc(var(--u) * 15.5); line-height: 1.32; color: #c8c8c8; }
-.system .row:is(.news, .lead) b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-weight: 640; }
+.system .row small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: calc(var(--u) * 15.5); line-height: 1.32; color: #c8c8c8; text-wrap: balance; }
+.system .row:is(.news, .lead) b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-weight: 640; text-wrap: balance; }
 /* home.js finds how large it can be. */
 .system .row.lead b { font-weight: 700; font-stretch: 108%; letter-spacing: -.03em; line-height: 1; -webkit-line-clamp: 4; padding-bottom: .12em; color: #fff; text-wrap: balance; }
 .system .row.lead b.long { font-weight: 700; font-stretch: 98%; letter-spacing: -.015em; line-height: 1.06; }
@@ -118,10 +118,10 @@ input::placeholder, textarea::placeholder { color: #8c8c8c; opacity: 1; }
 .star.left::before { left: auto; right: calc(var(--u) * -14); }
 .star b, .star i { font-style: normal; font-weight: 440; color: #b4b4b4; }
 .star small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.star b { font-weight: 560; font-size: calc(var(--u) * 17); line-height: calc(var(--u) * 23); color: #dcdcdc; transition: color .2s; }
+.star b { overflow-wrap: anywhere; font-weight: 560; font-size: calc(var(--u) * 17); line-height: calc(var(--u) * 23); color: #dcdcdc; transition: color .2s; }
 .star small { color: #b4b4b4; font-size: calc(var(--u) * 15); line-height: 1.32; text-wrap: balance; transition: color .2s; }
 /* Set to the right, a cut line hangs its ellipsis past the edge, so there is room for it there. */
-:is(.star.left, .system.left .row:not(.lead)) :is(b, small) { padding-right: 1em; margin-right: -1em; }
+:is(.star.left b, .system.left .row:not(.lead) :is(b, small)) { padding-right: 1em; margin-right: -1em; }
 .star.bright b { font-weight: 660; color: #fff; }
 .star:is(:hover, :focus-visible) :is(b, small) { color: #fff; }
 .star:hover b { text-decoration: underline rgb(255 255 255 / .8) calc(var(--u) * 1.5); text-underline-offset: .2em; }

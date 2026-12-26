@@ -1,4 +1,4 @@
-import { h, fill } from './util.js';
+import { h, fill, shorter } from './util.js';
 import { state, watch, changed, call, act, onEvent, isDemo } from './state.js';
 import { createSky, still } from './sky.js';
 import { geometry, spot, swing, offset, clampTo, indexAt, wraps } from './orbit.js';
@@ -182,13 +182,22 @@ $('controls').append(controls.el);
 const stars = new Map();
 // Beside the upper half of the loop type stands on its star, and beside the lower half it hangs from it, so
 // it always leads away from the arm.
-// A little lower where what's above it has a length.
-const lift = (s, tall, it) => fold((g.loop.cy - s.y) / (g.loop.ry * 0.5)) * (1 - q) * Math.max(0, tall - 27 * g.u) - (it.spans || it.stars?.some((x) => !x.quiet) ? 8 * g.u * fold((s.y - g.loop.cy) / g.loop.ry) : 0);
+// A little further from the middle where what's beside it has a length.
+const lift = (s, tall, it) => fold((g.loop.cy - s.y) / (g.loop.ry * 0.5)) * (1 - q) * Math.max(0, tall - 27 * g.u) - (it.spans || it.stars?.some((x) => !x.quiet) ? 8 * g.u * ((s.y - g.loop.cy) / g.loop.ry) : 0);
 // Beside the way home it stands a little further out, clear of the stars that come round there.
 const away = (s) => s.side * 13 * g.u * (1 - q) * fold(((s.y - g.loop.cy) / g.loop.ry) * 3 - 2);
+// What has no room for all of a note stops at a whole word, and says so. How large it came out is kept until its words or its room change.
+function measure(el, note) {
+  const at = el.lastChild;
+  at.textContent = note;
+  while (at.scrollHeight > at.clientHeight * 1.2 && at.textContent.includes(' ')) at.textContent = shorter(at.textContent);
+  el.ariaLabel = at.textContent === note ? null : `${el.firstChild.textContent}, ${note}`;
+  el.size = [el.offsetWidth, el.offsetHeight];
+}
+let roomy = 0; // the width there is for a name
 function placeItems(placed, n) {
-  const seen = new Set();
-  innerEl.style.setProperty('--w', `${q > 0.5 ? g.page.room : g.W / 2 - g.loop.rx - 30 * g.u}px`);
+  const seen = new Set(), wide = q > 0.5 ? g.page.room : g.W / 2 - g.loop.rx - 30 * g.u;
+  if (wide !== roomy) { roomy = wide; innerEl.style.setProperty('--w', `${wide}px`); for (const el of stars.values()) el.size = null; }
   for (const it of placed) {
     seen.add(it.key);
     let el = stars.get(it.key);
@@ -200,11 +209,10 @@ function placeItems(placed, n) {
     const name = it.title + (it.aside ? ` ${it.aside}` : '');
     if (el.firstChild.textContent !== name) { el.firstChild.replaceChildren(it.title, ...(it.aside ? [' ', h('i', {}, it.aside)] : [])); el.size = null; }
     el.ariaDescription = it.say || null; // what only its brightness shows
-    if (el.lastChild.textContent !== (it.note || '')) { el.lastChild.textContent = it.note || ''; el.size = null; }
     // An item can put a small element of its own between its title and note.
     const face = el.childElementCount > 2 ? el.children[1] : null;
     if (face !== (it.face || null)) { face?.remove(); if (it.face) el.firstChild.after(it.face); el.size = null; }
-    el.size ||= [el.offsetWidth, el.offsetHeight];
+    if (!el.size || el.note !== it.note) { el.note = it.note; measure(el, it.note || ''); }
     const s = spot(g, it.off, n, q), top = fold(Math.abs(it.off) * 2 - 0.4); // the one at the top is open in the middle, so its label steps aside
     el.className = `star${it.bright ? ' bright' : ''}${it.loud ? ' loud' : ''}${s.side < 0 ? ' left' : ''}`;
     el.style.translate = `${s.x + away(s)}px ${s.y - lift(s, el.size[1], it)}px`;

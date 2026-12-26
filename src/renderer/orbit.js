@@ -15,7 +15,7 @@ export function geometry(W, H) {
     W, H, u, cx, cy,
     home: { R: 238 * u, tilt: TILT, lean: LEAN },
     // Open: one loop of an arm around whatever is being read, drawn out wider where that is a page.
-    loop: { cy: cy - 12 * u, rx: LOOP_SIZE.rx * u, ry: LOOP_SIZE.ry * u, round: LOOP_SIZE.round },
+    loop: { cy: cy - 12 * u, rx: LOOP_SIZE.rx * u, ry: LOOP_SIZE.ry * u },
     page: wider(Math.min(W * 0.3, W / 2 - 256 * u), top, foot, u, W),
     // The controls: always here, whatever is open.
     pod: { cx, cy: H - 32 * u, w: 250 * u, h: 36 * u },
@@ -105,28 +105,26 @@ export function swing(stops, turn) {
 
 // How far round a side something is, where 4.5 is the very bottom. Nothing comes to rest there, because
 // that's where the way home is: with an even number, the left side holds one more than the right.
-const OPEN = 1.7;
+const OPEN = 1.7, LAST = 3.85; // and the last on each side stops clear of its words
 const side = (off, count) => (off < 0 ? Math.floor(count / 2) : Math.ceil(count / 2) - 1); // how many are on it
 const round = (off, count) => {
-  const half = side(off, count) + 0.5, o = Math.abs(off);
-  // What's open is given more of the arm than its neighbours: a day unrolls as it comes to the top.
-  const wide = o < 0.5 ? o * OPEN : 0.5 * OPEN + ((o - 0.5) * (half - 0.5 * OPEN)) / (half - 0.5);
-  return Math.min(4.5, (wide / half) * 4.5);
+  const many = side(off, count), o = Math.abs(off);
+  // What's open is given more of the arm than its neighbours, and as much on either side: a day unrolls as it comes to the top.
+  const edge = (OPEN * 4.5) / count, pitch = Math.min((4.5 - edge) / many, (LAST - edge) / Math.max(0.5, many - 0.5));
+  return Math.min(4.5, o < 0.5 ? o * 2 * edge : edge + (o - 0.5) * pitch);
 };
 export const places = (n) => Math.min(SLOTS, Math.max(n, 3));
 
 // Offset 0 is the top; positive offsets run clockwise. q: 0 is the loop, 1 is beside a page.
 export function spot(g, off, n, q) {
-  const count = places(n), k = round(off, count), s = Math.sign(off) || 1;
-  const { loop, page, cx } = g, a = (k / 4.5) * Math.PI;
-  const bend = (v, r) => r * Math.sign(v) * Math.abs(v) ** loop.round;
-  const ring = { x: cx + s * bend(Math.sin(a), loop.rx), y: loop.cy - bend(Math.cos(a), loop.ry) };
+  const count = places(n), s = Math.sign(off) || 1, { page, cx, u } = g;
+  // Equal steps of it are equally long, so an hour is as long in the morning as in the afternoon.
+  const on = loopAt((s * round(off, count)) / 9), ring = { x: cx + on.x * u, y: g.loop.cy + on.y * u };
   // Around a page they are spread down the straight of each side, however many there are.
   const o = Math.abs(off), many = side(off, count), down = (v) => level(g, page.ring.ry * (-0.86 + (1.5 * (v - 0.5)) / many));
   const bank = swept(g, s * (o < 1 ? o * down(1) : down(Math.min(o, many + 0.5))));
   // What goes round the bottom dips out of sight.
-  const limit = n > SLOTS ? SLOTS / 2 : 9;
-  const fade = Math.min(1, (4.5 - k) * 2.2, Math.max(0, (limit - o) * 2));
+  const fade = Math.min(1, Math.max(0, (many + 0.5 - o) * 2));
   return { x: mix(ring.x, bank.x, q), y: mix(ring.y, bank.y, q), alpha: mix(fade, Math.min(1, Math.max(0, many + 0.5 - o) * 3), q), side: s };
 }
 
@@ -164,8 +162,6 @@ function measured({ rx, ry, round }) {
       const p = around[i], q = around[j], k = (want - p.at) / (q.at - p.at), far = q.at - p.at;
       return { x: mix(p.x, q.x, k), y: mix(p.y, q.y, k), nx: (q.y - p.y) / far, ny: (p.x - q.x) / far };
     },
-    // The t at an angle, as a share of a full turn.
-    t(turn) { const k = whole(turn) * FINE, i = Math.floor(k); return mix(around[i].at, around[i + 1].at, k - i) / long; },
   };
 }
 
@@ -185,6 +181,6 @@ const LOOP = measured(LOOP_SIZE);
 export const loopAt = LOOP.at;
 const MOST = 206;
 export function reach(off, n, long) {
-  const at = LOOP.t((Math.sign(off) * round(off, places(n))) / 9), l = (long * MOST) / LOOP.long, up = Math.max(-1, Math.min(1, off));
+  const at = (Math.sign(off) * round(off, places(n))) / 9, l = (long * MOST) / LOOP.long, up = Math.max(-1, Math.min(1, off));
   return [at - l * (0.5 + 0.5 * up), at + l * (0.5 - 0.5 * up)];
 }

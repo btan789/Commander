@@ -143,6 +143,11 @@ test('home: what is counted is what there is a star for, and only what is still 
     // A day with only something all day long says so.
     state.calendar = [ev('trip', start, dayStart(noon, 1), { allDay: true })];
     assert.equal(day.glance().line, 'trip, all day');
+    // With nothing left today, home says when the next thing is on one line and what it is on another.
+    state.calendar = [ev('call', dayStart(noon, 1) + 10 * hour, dayStart(noon, 1) + 11 * hour)];
+    g = day.glance();
+    assert.deepEqual([g.line, g.next, g.stars.length], ['Tomorrow', 'call', 1]);
+    assert.match(g.stars[0].text, /^10:00.* call$/);
     // Just before midnight, what starts just after it still counts as soon.
     const late = night + 50 * 60000;
     state.calendar = [ev('call', late + 20 * 60000, late + 50 * 60000)];
