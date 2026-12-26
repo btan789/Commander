@@ -68,7 +68,7 @@ export function createMessages({ go }) {
     if (!it) {
       const on = state.settings.mail || state.settings.messages || state.settings.services?.length;
       const err = state.errors.mail || state.errors.messages;
-      fill(el, h('div', { class: 'blank' }, h('h2', {}, on ? (err ? 'Can’t read messages yet' : 'All quiet') : 'No accounts yet'), h('p', {}, on ? err?.message || 'New messages will appear on the orbit.' : 'Connect email, Messages or a chat service.'), (!on || err) && h('button', { class: 'main', onclick: () => go('mac') }, 'Connect accounts')));
+      fill(el, h('div', { class: 'blank' }, h('h2', {}, on ? (err ? 'Can’t read messages yet' : 'All quiet') : 'No accounts yet'), h('p', {}, on ? err?.message || 'New messages will appear on the orbit.' : 'Connect email, Messages or a chat service.'), (!on || err) && h('button', { class: 'main', onclick: () => go('mac', !state.errors.mail && state.errors.messages ? 'messages' : 'mail') }, 'Connect accounts')));
       drawn = '';
       return el;
     }

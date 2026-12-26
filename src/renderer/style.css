@@ -59,6 +59,9 @@ input::placeholder, textarea::placeholder { color: #8c8c8c; opacity: 1; }
 .kind { color: var(--soft); font-size: 13px; }
 .bodies { transition: opacity .2s; }
 .asking .bodies { opacity: .16; }
+/* The middle rises to make room for what it finds, above the controls. */
+.core { transition: translate .32s cubic-bezier(.2, .9, .3, 1); }
+.asking .core { translate: 0 calc(var(--u) * -160); }
 #sky { transition: opacity .2s; }
 body:has(.asking) #sky { opacity: .4; }
 .galaxy { transition: filter .2s; }

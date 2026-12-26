@@ -83,7 +83,12 @@ const topics = [
 ];
 
 const settings = { setupDone: true, place: { name: 'Stockholm', region: 'Sweden', lat: 59.3, lon: 18.1 }, units: 'celsius', mail: true, messages: true, calendar: true, services: ['slack', 'teams'], searchEngine: 'google', assistant: 'claude', hotkey: 'Alt+Space', takeover: false, openAtLogin: false, appGroups: {} };
-const system = { battery: { percent: 82, charging: false }, volume: { level: 40, muted: false }, wifi: true, dark: true };
+const system = {
+  battery: { percent: 82, charging: false, left: 250, doing: 'draining' }, volume: { level: 40, muted: false }, wifi: true, network: { up: true, name: 'Skylab' }, dark: true, focus: false,
+  bluetooth: { on: true, connected: [{ name: 'Magic Keyboard', kind: 'Keyboard' }, { name: 'AirPods Pro', kind: 'Headphones' }] },
+  music: { app: 'Music', ready: true, playing: true, title: 'Clair de lune', artist: 'Claude Debussy' }, storage: { total: 994.7e9, free: 312.4e9 },
+};
+const songs = [['Clair de lune', 'Claude Debussy'], ['Spiegel im Spiegel', 'Arvo Pärt'], ['An Ending (Ascent)', 'Brian Eno']];
 
 export function demoBridge() {
   let emit = () => {};
@@ -95,7 +100,11 @@ export function demoBridge() {
       for (const [k, v] of Object.entries({ weather, ai, mail, messages: texts, calendar: events, running, system, installed })) push(k, v);
     },
     refresh: quiet,
-    settings: async (p) => Object.assign(settings, p),
+    settings: async (p) => {
+      Object.assign(settings, p);
+      for (const [k, v] of Object.entries({ mail, messages: texts, calendar: events })) if (k in p) push(k, p[k] ? v : null);
+      return settings;
+    },
     topics: quiet,
     findPlace: async (name) => [{ name, region: 'Sample result', lat: 0, lon: 0 }],
     readMail: async (ref) => mail.find((x) => x.ref === ref).body,
@@ -109,6 +118,16 @@ export function demoBridge() {
     setVolume: async (n) => { system.volume = { level: Number(n), muted: false }; push('system', system); },
     setWifi: async (v) => { system.wifi = v; push('system', system); },
     setDark: async (v) => { system.dark = v; push('system', system); },
+    setMuted: async (v) => { system.volume.muted = v; push('system', system); },
+    setBluetooth: async (v) => { system.bluetooth = { on: v, connected: [] }; push('system', system); },
+    doNotDisturb: async () => { system.focus = !system.focus; push('system', system); },
+    music: async (app, what = 'look') => {
+      const step = { next: 1, back: -1 }[what] || 0, at = songs.findIndex(([t]) => t === system.music.title);
+      const [title, artist] = songs[(at + step + songs.length) % songs.length];
+      system.music = { ...system.music, title, artist, playing: what === 'toggle' ? !system.music.playing : system.music.playing };
+      push('system', system);
+      return system.music;
+    },
   };
   return {
     demo: true,

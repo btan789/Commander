@@ -7,7 +7,8 @@ const KEYS = { 'autohide': 'bool', 'autohide-delay': 'float', 'autohide-time-mod
 const readKey = (k) => run('/usr/bin/defaults', ['read', 'com.apple.dock', k]).then((s) => s.trim(), () => null);
 const writeKey = (k, v) => run('/usr/bin/defaults', ['write', 'com.apple.dock', k, `-${KEYS[k]}`, KEYS[k] === 'bool' ? (v === '1' ? 'true' : 'false') : v]);
 const restartDock = () => run('/usr/bin/killall', ['Dock']).catch(() => {});
-const menuBarHides = () => applescript('tell application "System Events" to get autohide menu bar of dock preferences').then((s) => s.trim() === 'true');
+// The first time, macOS asks for permission here, so leave time to answer.
+const menuBarHides = () => applescript('tell application "System Events" to get autohide menu bar of dock preferences', [], { timeout: 120000 }).then((s) => s.trim() === 'true');
 const hideMenuBar = (on) => applescript(`tell application "System Events" to set autohide menu bar of dock preferences to ${on ? 'true' : 'false'}`);
 
 async function apply(file) {

@@ -1,3 +1,88 @@
-/* The controls below the middle. #controls is placed by app.js at the bottom centre of the pod; things grow up from it. */
+/* The controls below the middle. #controls is placed by app.js at the bottom centre of the pod; things grow up from it.
+   White, so it can't be mistaken for one of the bodies. */
 #controls { --u: 1px; position: fixed; width: 0; height: 0; z-index: 4; }
-.pod { position: absolute; bottom: 0; left: 0; transform: translateX(-50%); height: calc(var(--u) * 40); display: flex; align-items: center; gap: calc(var(--u) * 20); padding: 0 calc(var(--u) * 22); border-radius: calc(var(--u) * 20); background: #fff; color: #000; font-size: calc(var(--u) * 15); font-weight: 640; white-space: nowrap; }
+.pod { --grow: .38s cubic-bezier(.25, 1.25, .45, 1); --quiet: #ebebeb; position: absolute; bottom: 0; left: 0; transform: translateX(-50%); transform-origin: 50% 100%; overflow: hidden; border-radius: calc(var(--u) * 20); background: #fff; color: #000; font-size: calc(var(--u) * 15); box-shadow: 0 0 0 calc(var(--u) * 5) rgb(0 0 0 / 0);
+  transition: width var(--grow), height var(--grow), border-radius .3s, scale .28s var(--swell), box-shadow .25s, opacity .2s; }
+.pod:not(.open):hover { scale: 1.05; box-shadow: 0 0 calc(var(--u) * 26) rgb(255 255 255 / .4); }
+.pod.open { border-radius: calc(var(--u) * 38); box-shadow: 0 0 0 calc(var(--u) * 6) #000, 0 calc(var(--u) * 10) calc(var(--u) * 70) calc(var(--u) * 10) rgb(0 0 0 / .8); }
+.pod:not(.open) { transition-duration: .26s, .26s, .3s, .28s, .25s, .2s; transition-timing-function: cubic-bezier(.3, 0, .2, 1), cubic-bezier(.3, 0, .2, 1), ease, var(--swell), ease, ease; }
+.pod svg { display: block; width: calc(var(--u) * 24); height: calc(var(--u) * 24); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.pod .solid { fill: currentColor; stroke-width: 1.4; }
+.pod button { text-align: center; }
+.pod :focus-visible { outline-color: #000; border-radius: calc(var(--u) * 20); }
+
+.pod .glance { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: max-content; height: calc(var(--u) * 40); display: flex; align-items: center; gap: calc(var(--u) * 20); padding: 0 calc(var(--u) * 22); font-weight: 640; white-space: nowrap; }
+.pod .glance:focus-visible { outline-offset: calc(var(--u) * -5); }
+.pod .bit { display: flex; align-items: center; gap: calc(var(--u) * 7); }
+.pod .glance svg { width: calc(var(--u) * 22); height: calc(var(--u) * 22); }
+.pod .faint path:not(:first-child) { opacity: .3; }
+.pod .i-shell { stroke-width: 1.7; }
+.pod .i-charge { stroke: none; transform-origin: 4.8px 0; transition: transform .4s; }
+.pod .i-bolt { stroke-width: .6; }
+.pod .i-gap { stroke: #fff; }
+.pod .more { display: none; font-weight: 500; color: #4a4a4a; }
+.pod.open .more { display: inline; }
+
+.pod .panel { position: absolute; bottom: calc(var(--u) * 40); left: 50%; width: calc(var(--u) * 476); margin-left: calc(var(--u) * -238); padding: calc(var(--u) * 24) calc(var(--u) * 26) calc(var(--u) * 6); opacity: 0; transform: translateY(calc(var(--u) * 26)); transition: opacity .16s, transform .3s; }
+.pod.open .panel { opacity: 1; transform: none; transition: opacity .24s .03s, transform .42s cubic-bezier(.25, 1.3, .45, 1); }
+.pod .all { display: grid; gap: calc(var(--u) * 14); transition: opacity .2s; }
+.pod.asks .all { opacity: 0; }
+.pod small { font-size: calc(var(--u) * 14); color: #555; }
+.pod b { font-weight: 660; }
+
+.pod .ball { display: grid; place-items: center; flex: none; width: calc(var(--u) * 48); height: calc(var(--u) * 48); border-radius: 50%; background: var(--quiet); transition: background .2s, color .2s, box-shadow .2s, transform .28s var(--swell); }
+.pod .ball:focus-visible { border-radius: 50%; }
+.pod .ball.small { width: calc(var(--u) * 40); height: calc(var(--u) * 40); }
+.pod .ball.on, .pod [aria-pressed=true] .ball { background: #000; color: #fff; }
+.pod button.ball:hover, .pod .round:hover .ball { transform: scale(1.09); box-shadow: 0 calc(var(--u) * 5) calc(var(--u) * 16) rgb(0 0 0 / .28); }
+.pod button.ball:active, .pod .round:active .ball { transform: scale(.94); }
+.pod button:disabled { opacity: .45; pointer-events: none; }
+.pod .pill { height: calc(var(--u) * 36); padding: 0 calc(var(--u) * 16); border-radius: calc(var(--u) * 18); background: var(--quiet); font-weight: 600; white-space: nowrap; flex: none; transition: background .2s, color .2s, transform .28s var(--swell); }
+.pod .pill:hover { background: #000; color: #fff; transform: scale(1.04); }
+.pod .pill:active { transform: scale(.97); }
+
+.pod .music { display: flex; align-items: center; gap: calc(var(--u) * 8); }
+.pod .song { flex: 1; padding: 0 calc(var(--u) * 6); line-height: 1.25; }
+.pod .song b, .pod .song small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pod .song b { font-size: calc(var(--u) * 18); font-weight: 700; }
+.pod .beat { flex: none; width: calc(var(--u) * 48); height: calc(var(--u) * 48); border-radius: 50%; background: #000; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 3.5); }
+.pod .beat i { width: calc(var(--u) * 4); height: calc(var(--u) * 18); border-radius: calc(var(--u) * 2); background: #fff; transform: scaleY(.24); transition: transform .3s, background .3s; }
+.pod .live .beat i { background: #ff2f70; animation: beat .9s ease-in-out infinite alternate; }
+.pod .live .beat i:nth-child(2) { animation-duration: .62s; animation-delay: -.3s; }
+.pod .live .beat i:nth-child(3) { animation-duration: .76s; animation-delay: -.5s; }
+.pod:not(.open) .beat i { animation: none; }
+@keyframes beat { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
+
+.pod .sound { display: flex; align-items: center; gap: calc(var(--u) * 12); }
+.pod input[type=range] { --t: calc(var(--u) * 40); appearance: none; flex: 1; width: auto; height: var(--t); margin: 0; border-radius: calc(var(--t) / 2); background: linear-gradient(#000 0 0) 0 / calc(var(--t) / 2 + (100% - var(--t)) * var(--v, 0)) 100% no-repeat var(--quiet); transition: background-color .2s; }
+.pod input[type=range]:hover { background-color: #dedede; }
+.pod input[type=range]::-webkit-slider-thumb { appearance: none; width: var(--t); height: var(--t); border-radius: 50%; background: radial-gradient(circle, #fff 0 28%, #000 31%); transition: background .2s; }
+.pod input[type=range]:is(:hover, :active)::-webkit-slider-thumb { background: radial-gradient(circle, #fff 0 38%, #000 41%); }
+.pod input[type=range].muted { opacity: .4; }
+.pod .own { color: #555; }
+
+.pod .rounds { display: flex; gap: calc(var(--u) * 8); margin: calc(var(--u) * 4) calc(var(--u) * -4) 0; }
+.pod .round { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; line-height: 1.3; border-radius: calc(var(--u) * 16); }
+.pod .round .ball { width: calc(var(--u) * 62); height: calc(var(--u) * 62); margin-bottom: calc(var(--u) * 7); }
+.pod .round .ball svg { width: calc(var(--u) * 28); height: calc(var(--u) * 28); }
+.pod .round b, .pod .round small { font-size: calc(var(--u) * 14); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.pod .light { display: flex; gap: calc(var(--u) * 3); }
+.pod .light button { flex: 1; height: calc(var(--u) * 40); display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 9); background: var(--quiet); font-weight: 600; transition: background .2s, color .2s, transform .28s var(--swell); }
+.pod .light button:first-child { border-radius: calc(var(--u) * 20) calc(var(--u) * 6) calc(var(--u) * 6) calc(var(--u) * 20); }
+.pod .light button:last-child { border-radius: calc(var(--u) * 6) calc(var(--u) * 20) calc(var(--u) * 20) calc(var(--u) * 6); }
+.pod .light button:hover { background: #000; color: #fff; }
+.pod .light button:active { transform: scale(.98); }
+.pod .light svg { width: calc(var(--u) * 21); height: calc(var(--u) * 21); }
+.pod .power { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * 8); }
+.pod .power .pill { padding: 0; }
+.pod .sorry { text-align: center; padding: calc(var(--u) * 6) 0 calc(var(--u) * 10); }
+
+.pod .asking-first { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 10); padding: 0 calc(var(--u) * 44); text-align: center; visibility: hidden; opacity: 0; transform: scale(.94); transition: opacity .2s, transform .3s var(--swell), visibility 0s .2s; }
+.pod.asks .asking-first { visibility: visible; opacity: 1; transform: none; transition: opacity .2s .08s, transform .34s var(--swell) .08s; }
+.pod h3 { font-size: calc(var(--u) * 27); font-weight: 720; letter-spacing: -.015em; line-height: 1.12; text-wrap: balance; }
+.pod .asking-first p { color: #333; font-size: calc(var(--u) * 16); line-height: 1.4; text-wrap: balance; }
+.pod .two { display: flex; gap: calc(var(--u) * 10); margin-top: calc(var(--u) * 10); }
+.pod .two button { height: calc(var(--u) * 42); padding: 0 calc(var(--u) * 20); border-radius: calc(var(--u) * 21); font-size: calc(var(--u) * 16); }
+/* A message is white too, so it moves up out of the way while the controls are open. */
+body:has(.pod.open) #toast { bottom: auto; top: 14vh; }

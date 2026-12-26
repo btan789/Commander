@@ -12,7 +12,8 @@ const [dir] = await packager({
   name: 'Commander', appBundleId: 'app.commander.mac', icon: 'assets/icon.icns', appCategoryType: 'public.app-category.productivity',
   ignore: [/^\/(dist|test|scripts|assets|\.github|\.git)($|\/)/, /^\/README/],
   extendInfo: {
-    NSAppleEventsUsageDescription: 'Commander reads your inbox from Mail, sends messages you write, and controls the Dock and menu bar.',
+    NSAppleEventsUsageDescription: 'Commander reads your inbox from Mail, sends messages you write, and controls the Dock, the menu bar, music and power.',
+    NSBluetoothAlwaysUsageDescription: 'Commander turns Bluetooth on and off when you press its switch.',
     NSCalendarsUsageDescription: 'Commander shows your day from Calendar.',
     NSCalendarsFullAccessUsageDescription: 'Commander shows your day from Calendar.',
     NSContactsUsageDescription: 'Commander shows names instead of phone numbers.',

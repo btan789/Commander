@@ -176,7 +176,8 @@ async function changeSettings(patch) {
     throw new Error('Another app is using that shortcut. Pick a different one.');
   }
   if (allowed.calendar && isMac) getCalendar({ days: 1, ask: true }).catch(() => {}).then(() => refresh('calendar'));
-  for (const k of ['mail', 'messages', 'calendar']) if (k in allowed) refresh(k);
+  // The calendar is read once macOS has had its answer, just above.
+  for (const k of ['mail', 'messages', 'calendar']) if (k in allowed && !(k === 'calendar' && allowed.calendar && isMac)) refresh(k);
   if ('place' in allowed || 'units' in allowed) refresh('weather');
   return settings.value;
 }
@@ -198,12 +199,8 @@ const api = {
   findFiles: (q) => (isMac ? mac.findFiles(q) : []),
   openFile: async (p) => { const err = await shell.openPath(p); if (err) throw new Error(err); },
   openUrl: (u) => { if (isWeb(u)) return shell.openExternal(u); },
-  openPane: (code) => { if (PANES[code]) return shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${PANES[code]}`); },
-  setVolume: mac.setVolume,
-  setWifi: (on) => mac.setWifi(on),
-  setDark: mac.setDark,
-  screenOff: mac.screenOff,
-  sleep: mac.sleep,
+  openPane: (code) => { if (Object.hasOwn(mac.PANES, code)) return shell.openExternal(mac.PANES[code]); if (Object.hasOwn(PANES, code)) return shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${PANES[code]}`); },
+  ...mac.controls,
   hide: () => (isMac ? app.hide() : win.hide()),
   quit: () => app.quit(),
 };
