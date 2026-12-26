@@ -6,6 +6,7 @@
   --star: #fff;
   --soft: #a6a6a6;
   --swell: cubic-bezier(.3, 1.7, .5, 1); /* a little past, then back */
+  --grey: grayscale(1) contrast(.82) brightness(1.2); /* an app's icon at rest: a black one still shows on black */
   --ruby: #e0115f; /* now, and nothing else */
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -49,6 +50,7 @@ input::placeholder, textarea::placeholder { color: #8c8c8c; opacity: 1; }
 .results li[aria-selected=true] { color: #fff; }
 .results li[aria-selected=true]::before { background: #fff; scale: 1.9; }
 .results img { width: calc(var(--u) * 20); height: calc(var(--u) * 20); align-self: center; }
+.results [aria-selected=true] img { filter: none; }
 .what { flex: 1; display: flex; gap: calc(var(--u) * 10); align-items: baseline; overflow: hidden; white-space: nowrap; }
 .what b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; max-width: 100%; color: #e4e4e4; }
 [aria-selected=true] .what b { color: #fff; font-weight: 700; }
@@ -62,18 +64,33 @@ input::placeholder, textarea::placeholder { color: #8c8c8c; opacity: 1; }
 .system :is(.row, .name) { display: block; padding-bottom: calc(var(--u) * 5); font-size: calc(var(--u) * 16); line-height: 1.28; color: #e4e4e4; }
 .system .row b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; font-weight: 560; font-size: calc(var(--u) * 17); line-height: 1.28; }
 .system .row small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: calc(var(--u) * 15.5); line-height: 1.32; color: #c8c8c8; }
-.system .row.news b { font-size: calc(var(--u) * 23); font-weight: 640; font-stretch: 108%; line-height: 1.18; -webkit-line-clamp: 2; }
-.system .row.lead b { font-size: calc(var(--u) * 38); font-weight: 640; font-stretch: 112%; letter-spacing: -.02em; line-height: 1.02; -webkit-line-clamp: 4; padding-bottom: .1em; color: #fff; }
-.system .row.lead.long b { font-size: calc(var(--u) * 25); letter-spacing: -.01em; line-height: 1.1; }
-.system .row.lead small { font-size: calc(var(--u) * 17); color: #e4e4e4; }
+.system .row.news b { font-weight: 640; -webkit-line-clamp: 2; }
+/* home.js finds how large it can be. */
+.system .row.lead b { font-weight: 780; font-stretch: 108%; letter-spacing: -.035em; line-height: .98; -webkit-line-clamp: 4; padding-bottom: .12em; color: #fff; text-wrap: balance; }
+.system .row.lead b.long { font-weight: 700; font-stretch: 98%; letter-spacing: -.015em; line-height: 1.06; }
+.system .row.lead small { font-size: calc(var(--u) * 18); color: #e4e4e4; text-wrap: balance; }
 .system .row.now b { font-weight: 560; }
 .system .name { color: #b4b4b4; }
 .system .name b { font-weight: 640; color: #fff; margin-right: calc(var(--u) * 2); }
 .system :is(.name, .row):is(:hover, .lit), .system .row:is(:hover, .lit) small { color: #fff; }
-.tracing .system > :not(.lit) { opacity: .4; }
-.system .row img { display: inline-block; width: 1.2em; height: 1.2em; margin-right: .4em; vertical-align: -.25em; filter: grayscale(1); }
+.tracing .system > :not(.lit, .home-app) { opacity: .4; }
+.tracing .home-app .icon { filter: var(--grey) brightness(.4); } /* solid, or its star would show through */
+/* Open apps: round and grey like everything else in this sky, with their own shape and colour when pointed at. */
+.home-app { width: calc(var(--s) + var(--u) * 6); height: calc(var(--s) + var(--u) * 6); margin: calc(var(--s) / -2 - var(--u) * 3); display: grid; place-items: center; }
+.home-app .icon { width: var(--s); height: var(--s); font-size: calc(var(--s) * .46); border-radius: 24%; transition: filter .2s, scale .32s var(--swell), clip-path .2s; }
+.home-app .disc { border-radius: 50%; }
+.home-app:is(:hover, :focus-visible) .disc { background: #fff; color: #000; }
+/* Mac icons are drawn on four fifths of their square; the clear margin hangs outside, so they match the size meant. */
+.home-app img.icon { clip-path: circle(39.8%); width: calc(var(--s) * 1.25); height: calc(var(--s) * 1.25); margin: calc(var(--s) * -.125); filter: var(--grey); }
+.home-app:is(:hover, :focus-visible) .icon { scale: 1.28; clip-path: circle(72%); filter: none; }
+.home-app span:last-child { --off: calc(var(--s) * .64 + var(--u) * 12); position: absolute; left: 50%; top: 50%; translate: calc(var(--nx) * (50% + var(--off)) - 50%) calc(var(--ny) * (50% + var(--off)) - 50%); font-size: calc(var(--u) * 17); font-weight: 640; line-height: 1.3; white-space: nowrap; color: #fff; opacity: 0; pointer-events: none; transition: opacity .16s; }
+.home-app:is(:hover, :focus-visible) span:last-child { opacity: 1; }
+.home-app:is(:hover, :focus-visible) { z-index: 1; }
+.home-app:focus-visible { outline: none; }
+.home-app:focus-visible .icon { outline: 2px solid #fff; outline-offset: 1px; }
+.home-app:focus-visible span:last-child { --off: calc(var(--s) * .64 + var(--u) * 16); }
 .system :is(.row, .name) { text-decoration: underline transparent calc(var(--u) * 1.5); text-underline-offset: .2em; transition: color .2s, text-decoration-color .2s, opacity .2s; }
-.system .name:hover, .system .row:hover b { text-decoration: underline rgb(255 255 255 / .8) calc(var(--u) * 1.5); text-underline-offset: .2em; }
+.system .name:hover, .system .row:not(.lead):hover b { text-decoration: underline rgb(255 255 255 / .8) calc(var(--u) * 1.5); text-underline-offset: .2em; }
 .system .point { width: calc(var(--u) * 18); height: calc(var(--u) * 18); margin: calc(var(--u) * -9); border-radius: 50%; }
 
 #home .system :focus-visible { outline-offset: 1px; }
@@ -103,7 +120,7 @@ input::placeholder, textarea::placeholder { color: #8c8c8c; opacity: 1; }
 .star b { font-weight: 560; font-size: calc(var(--u) * 17); line-height: calc(var(--u) * 23); color: #dcdcdc; transition: color .2s; }
 .star small { color: #b4b4b4; font-size: calc(var(--u) * 15); line-height: 1.32; text-wrap: balance; transition: color .2s; }
 /* Set to the right, a cut line hangs its ellipsis past the edge, so there is room for it there. */
-:is(.star.left, .system.left .row) :is(b, small) { padding-right: 1em; margin-right: -1em; }
+:is(.star.left, .system.left .row:not(.lead)) :is(b, small) { padding-right: 1em; margin-right: -1em; }
 .star.bright b { font-weight: 660; color: #fff; }
 .star:is(:hover, :focus-visible) :is(b, small) { color: #fff; }
 .dot { position: absolute; left: 0; top: 0; width: calc(var(--u) * 26); height: calc(var(--u) * 26); margin: calc(var(--u) * -13); border-radius: 50%; }
@@ -132,7 +149,7 @@ input::placeholder, textarea::placeholder { color: #8c8c8c; opacity: 1; }
 .blank { height: 100%; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; }
 
 .icon { display: block; width: 44px; height: 44px; }
-img:is(.icon, .results img) { filter: grayscale(1); } /* nothing here has a colour but now */
+img.icon, .results img { filter: var(--grey); } /* nothing here has a colour but now */
 .disc { display: grid; place-items: center; border-radius: 12px; background: #383838; color: #fff; font-size: 20px; font-weight: 700; }
 /* Shared pieces */
 .main { background: #fff; color: #000; font-weight: 640; padding: 9px 18px; border-radius: 20px; white-space: nowrap; flex: none; }

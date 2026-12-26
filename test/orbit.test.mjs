@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { geometry, project, onArm, along, shore, swing, armRho, ARM, TOP, spot, offset, clampTo, indexAt, wraps } from '../src/renderer/orbit.js';
+import { geometry, project, onArm, along, shore, swing, armRho, ARM, TOP, spot, strand, offset, clampTo, indexAt, wraps } from '../src/renderer/orbit.js';
 
 const TAU = Math.PI * 2;
 const SCREENS = [[1280, 720], [1280, 800], [1440, 900], [1512, 982], [1920, 1080], [2560, 1440], [3440, 1440]];
@@ -94,6 +94,23 @@ test('stars around an open area stay in the window, apart, and off the controls 
         assert.ok(Math.abs(a.x - pod.cx) > pod.w / 2 || pod.cy - pod.h / 2 - a.y > 16 * u, `${name} is on the controls`);
         if (!q) assert.ok(Math.abs(a.x - g.cx) > 96 * u || a.y < g.loop.cy, `${name} is on the way home`);
         all.slice(i + 1).forEach((b) => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 60 * u, `${name} touches another`));
+      });
+    }
+  }
+});
+
+test('open apps sit apart along the arm, big enough to hit, off the search and the controls, however many there are', () => {
+  for (const [W, H] of [[1280, 720], [1440, 900], [1920, 1080]]) {
+    const g = geometry(W, H), { u } = g;
+    for (const y of [40, 100]) for (const n of [0, 1, 6, 14, 24, 28]) {
+      const { size, places } = strand(g, y * u, -1, n);
+      assert.equal(places.length, n);
+      assert.ok(!n || size / u >= (n > 16 ? 23 : 31), `${n} at ${W}: ${size / u}`);
+      places.forEach((a, i) => {
+        assert.ok(Math.abs(Math.hypot(a.nx, a.ny) - 1) < 1e-6 && a.nx * a.left + a.ny * a.top > 0, 'its name goes outwards');
+        assert.ok(a.top + size / 2 + 30 * u < g.pod.cy - g.pod.h / 2 - g.cy, `${n} at ${W}: over the controls`);
+        assert.ok(a.top - size / 2 > 100 * u || Math.abs(a.left) > 190 * u, `${n} at ${W}: over the search`);
+        for (const b of places.slice(i + 1)) assert.ok(Math.hypot(a.left - b.left, a.top - b.top) > size + 2.9 * u, `${n} at ${W}: touching`);
       });
     }
   }

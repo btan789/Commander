@@ -1,4 +1,6 @@
 // Sample data, used only by `npm run demo` and the browser preview. The real app never shows it.
+import { draw } from './demo-icons.js';
+
 const now = Date.now();
 const MIN = 60000;
 const HR = 60 * MIN;
@@ -40,7 +42,7 @@ const installed = [
   ...['Activity Monitor', 'Audio MIDI Setup', 'ColorSync Utility', 'Console', 'Digital Colour Meter', 'Disk Utility', 'Screenshot', 'System Information'].map((n) => [n, `com.apple.${n.replaceAll(' ', '')}`, 'utilities']),
   ...Object.entries({ Slack: 'business', Zoom: 'business', Signal: 'social-networking', WhatsApp: 'social-networking', Figma: 'graphics-design', Blender: 'graphics-design', 'Affinity Designer 2': 'graphics-design',
     Stellarium: 'education', 'Visual Studio Code': 'developer-tools', Docker: 'developer-tools', TablePlus: 'developer-tools', OrbitView: '', 'Telescope Control Panel': '' }).map(([n, c]) => [n, `example.${n.replaceAll(' ', '')}`, c]),
-].map(([name, id, category]) => ({ name, id, category: category && `public.app-category.${category}`, path: `/Applications/${name}.app`, icon: '' }));
+].map(([name, id, category]) => ({ name, id, category: category && `public.app-category.${category}`, path: `/Applications/${name}.app`, icon: draw(name) }));
 let running = ['Finder', 'Safari', 'Notes', 'Figma', 'Terminal', 'Music'].map((n, i) => ({ ...installed.find((a) => a.name === n), pid: i + 1 }));
 
 const daily = [310, 540, 120, 0, 880, 1240, 960, 430, 210, 720, 1510, 1080, 640, 1184].map((k, i) => ({ ts: day(i - 13, 0), tokens: k * 1000 }));
@@ -113,6 +115,7 @@ export function demoBridge() {
     readThread: async (ref) => { const t = texts.find((x) => x.ref === ref); if (t.unread) { t.unread = false; push('messages', texts); } return structuredClone(t.thread); },
     sendMessage: async (guid, text) => { const t = texts.find((x) => x.guid === guid); t.thread.push({ id: t.thread.length, mine: true, text, from: '', ts: Date.now() }); t.text = `You: ${text}`; t.ts = Date.now(); push('messages', texts); },
     openApp: async (p) => { const a = installed.find((x) => x.path === p); if (!running.some((x) => x.path === p)) { running = [...running, { ...a, pid: Date.now() }]; push('running', running); } throw new Error(`In the Mac app, this opens ${a.name}.`); },
+    showApp: async (p) => { throw new Error(`In the Mac app, this shows ${installed.find((x) => x.path === p).name} in Finder.`); },
     quitApp: async (pid) => { running = running.filter((a) => a.pid !== pid); push('running', running); },
     findFiles: async (q) => ['Thermal run 14.numbers', 'Launch checklist.pdf', 'Ridge walk.jpg'].filter((n) => n.toLowerCase().includes(q.toLowerCase())).map((name) => ({ name, path: `/${name}`, folder: '~/Documents' })),
     setVolume: async (n) => { system.volume = { level: Number(n), muted: false }; push('system', system); },

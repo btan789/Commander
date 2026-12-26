@@ -43,6 +43,24 @@ export function along(g, y, side) {
 }
 export function shore(g, y, side) { const { phi, rho } = onArm(along(g, y, side), side); return project(g, phi, rho).x; }
 
+// Things in a row along the edge of an arm, from height y down and round its end: closer together the more there are, and
+// past what one line can hold, a second runs inside the first. nx, ny: the way out of the arm from each.
+export function strand(g, y, side, n) {
+  const { u } = g, on = (x, inside) => { const o = onArm(x, side, inside), p = project(g, o.phi, o.rho); return { ...o, x, left: p.x, top: p.y }; };
+  const gap = (a, b) => Math.hypot(a.left - b.left, a.top - b.top), walk = [{ ...on(along(g, y, side)), s: 0 }];
+  while (walk.at(-1).x > -0.2) { const last = walk.at(-1), next = on(last.x - 0.01); walk.push({ ...next, s: last.s + gap(last, next) }); }
+  const long = walk.at(-1).s, two = (n - 1) * 36 * u > long, each = two ? Math.ceil(n / 2) : n;
+  const pitch = Math.min(Math.max(38, 54 - each * 1.3) * u, long / Math.max(1, each - (two ? 0.5 : 1)));
+  const places = Array.from({ length: n }, (_, i) => {
+    const inner = i >= each, s = (inner ? i - each + 0.5 : i) * pitch, at = walk.find((w) => w.s >= s) || walk.at(-1), { x } = at;
+    const o = on(x, 0.03 + (inner ? (0.9 * pitch) / Math.hypot(at.left, at.top) : 0)), a = on(x - 0.01), b = on(x + 0.01), d = gap(a, b) * Math.sign((b.top - a.top) * o.left - (b.left - a.left) * o.top);
+    return { ...o, nx: (b.top - a.top) / d, ny: (a.left - b.left) / d };
+  });
+  // As large as leaves the closest two a little apart.
+  const near = Math.min(...places.flatMap((a, i) => places.slice(i + 1).map((b) => gap(a, b))));
+  return { size: Math.min(36 * u, near - 3 * u), places };
+}
+
 // How far the galaxy has turned. stops: the angle of each area, in order; each full turn passes 7 places,
 // the first of which is home itself.
 export const TOP = Math.atan(-TILT * Math.tan(LEAN)); // the angle that lands straight above the middle

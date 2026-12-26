@@ -82,6 +82,7 @@ void main() {
     // Each star settles in its own time; e is how far it has got. Only the places it needs are worked out.
     float e = smoothstep(0., 1., clamp(open_ * 1.45 - depth * .45, 0., 1.));
     vec2 d = vec2(0.), q = vec2(0.);
+    light *= mix(1. - .85 * smoothstep(.42, .85, a.y), 1., e); // at home the arms fade out once there is nothing more on them
     if (a.z > -.5) light *= area[int(a.z)].z;
     if (e < 1.) {
       float phi = a.x, rho = a.y;
@@ -157,8 +158,8 @@ export function createGalaxy(canvas) {
     clearTimeout(resting);
     if (!f.moving && !all) {
       // Pointing at something is no reason to thin the galaxy: the picture stays as it is until that has settled.
-      resting = setTimeout(() => draw(f, true), f.warming ? 40 : 400);
-      if (f.warming) return;
+      resting = setTimeout(() => draw(f, true), f.warming || !before ? 40 : 400);
+      if (f.warming || !before) return;
     }
     const now = performance.now(), took = now - before;
     slow = before && took > 19 ? slow + 1 : 0;

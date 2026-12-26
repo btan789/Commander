@@ -1,63 +1,68 @@
-/* Apps. The bodies carry a few icons; the middle is a shelf of them, or one app's card. */
-.star .few { --s: calc(var(--u) * 36); display: flex; justify-content: center; gap: calc(var(--u) * 7); margin: calc(var(--u) * 5) 0 calc(var(--u) * 4); }
-.star .few .icon { width: var(--s); height: var(--s); border-radius: calc(var(--u) * 9); font-size: calc(var(--u) * 17); font-weight: 700; transition: transform .32s var(--swell); }
-/* Mac icons are drawn with a clear margin; let it hang outside so they match the size meant. */
-#inner :is(.few, .shelf, .card) img { width: calc(var(--s) * 1.18); height: calc(var(--s) * 1.18); margin: calc(var(--s) * -.09); }
-.star .few .disc { background: rgb(255 255 255 / .15); }
-.star:is(:hover, :focus-visible) .few .icon { transform: scale(1.08); }
-.star:is(:hover, :focus-visible) .few .icon:first-child:not(:last-child) { transform: translateX(calc(var(--u) * -4)) scale(1.08); }
-.star:is(:hover, :focus-visible) .few .icon:last-child:not(:first-child) { transform: translateX(calc(var(--u) * 4)) scale(1.08); }
-.star.tiny .few { display: none; }
+/* Apps. The open group's apps fill the middle: round and grey, large if they're open, with their own shape and colour
+   when pointed at. Round the ring the other groups are only a name and a number until they are pointed at. */
+.star .apps-few { position: absolute; left: calc(var(--u) * 22); bottom: calc(var(--u) * -4); display: flex; gap: calc(var(--u) * 6); opacity: 0; transition: opacity .16s; }
+.star.left .apps-few { left: auto; right: calc(var(--u) * 22); flex-direction: row-reverse; }
+.apps-few .icon { --s: calc(var(--u) * 24); border-radius: 50%; font-size: calc(var(--u) * 13); }
+.star:has(.apps-few):is(:hover, :focus-visible) small { opacity: 0; }
+.star:is(:hover, :focus-visible) .apps-few { opacity: 1; }
+.star:has(.apps-few) small { transition: color .2s, opacity .16s; }
 
-.centre .appset { gap: calc(var(--u) * 3); }
+:is(.apps-few, .shelf, .card) .icon { flex: none; width: var(--s); height: var(--s); }
+:is(.apps-few, .shelf, .card) img.icon { width: calc(var(--s) * 1.25); height: calc(var(--s) * 1.25); margin: calc(var(--s) * -.125); }
+.star .apps-few img.icon { clip-path: circle(39.8%); filter: none; }
+
+.centre .appset { gap: 0; height: calc(100% + var(--u) * 28); margin-inline: calc(var(--u) * -42); }
+.appset > header h2 { font-size: calc(var(--u) * 34); }
 .appset .blank p { text-wrap: balance; }
-.appset > header p { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 7); text-wrap: balance; }
-.appset .pip { flex: none; width: calc(var(--u) * 7); height: calc(var(--u) * 7); border-radius: 50%; background: #fff; }
 
-.shelf { --s: calc(var(--u) * 84); --cell: calc(var(--u) * 116); flex: 1; min-height: 0; display: flex; flex-wrap: wrap; justify-content: center; align-content: safe center; row-gap: calc(var(--u) * 12);
-  margin: 0; padding: calc(var(--u) * 12) 0 calc(var(--u) * 14); overflow: hidden auto;
+.shelf { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; justify-content: center; align-content: safe center; row-gap: calc(var(--u) * 8);
+  margin: 0; padding: calc(var(--u) * 8) 0 calc(var(--u) * 6); overflow: hidden auto;
   mask: linear-gradient(transparent, #000 calc(var(--u) * 12) calc(100% - var(--end)), transparent); }
-.shelf.square { padding-inline: calc(var(--u) * 50); }
-.shelf.medium { --s: calc(var(--u) * 72); --cell: calc(var(--u) * 108); }
-.shelf.small { --s: calc(var(--u) * 55); --cell: calc(var(--u) * 83); row-gap: calc(var(--u) * 9); scrollbar-gutter: stable both-edges; }
 /* More below: the last row fades out until the end is reached. */
 @property --end { syntax: '<length>'; inherits: false; initial-value: 0px; }
-.shelf { --end: calc(var(--u) * 14); animation: shelf-end linear both; animation-timeline: scroll(self); }
+.shelf { --end: calc(var(--u) * 6); animation: shelf-end linear both; animation-timeline: scroll(self); }
 @keyframes shelf-end { from, 80% { --end: calc(var(--u) * 58); } }
-.shelf li { position: relative; width: var(--cell); }
-.shelf .app { display: flex; flex-direction: column; align-items: center; width: 100%; border-radius: calc(var(--u) * 14); text-align: center; font-size: calc(var(--u) * 14); line-height: 1.2; color: #b4b4b4; touch-action: pan-y; }
-.shelf .icon { width: var(--s); height: var(--s); border-radius: calc(var(--s) * .24); font-size: calc(var(--s) * .42); transition: transform .28s var(--swell), filter .2s; }
+.shelf li { --s: calc(var(--u) * var(--rest)); --cell: calc(var(--u) * var(--room)); position: relative; width: var(--cell); }
+.shelf .apps-gap { width: 100%; height: calc(var(--u) * 2); }
+.shelf .large { --s: calc(var(--u) * var(--large)); --cell: calc(var(--u) * var(--wide)); }
+
+.shelf .app { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 6); width: 100%; text-align: center; font-size: calc(var(--u) * 14); line-height: 1.2; color: #b4b4b4; touch-action: pan-y; }
+.shelf .icon { border-radius: 50%; font-size: calc(var(--s) * .42); transition: scale .28s var(--swell), filter .2s, clip-path .2s; }
+.shelf img.icon { clip-path: circle(39.8%); }
+.shelf li:not(.open) img.icon { filter: var(--grey) brightness(.72); }
+.shelf li:not(.open) .disc { background: #262626; color: #b4b4b4; }
 .shelf .called { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; width: 100%; padding: 0 calc(var(--u) * 2) .1em; transition: color .2s; }
-.shelf .pip { width: calc(var(--u) * 6); height: calc(var(--u) * 6); margin: calc(var(--u) * 4) 0 calc(var(--u) * 3); opacity: 0; scale: 0; transition: opacity .2s, scale .32s var(--swell); }
-.shelf .open .pip { opacity: 1; scale: 1; }
 .shelf .open .app { color: #fff; font-weight: 640; }
-.shelf .opening .pip { opacity: .6; scale: 1; animation: arriving 1s ease-in-out infinite alternate; }
-@keyframes arriving { from { opacity: .15; scale: .5; } to { opacity: 1; scale: 1; } }
-.shelf .app:is(:hover, :focus-visible) .icon { transform: translateY(calc(var(--u) * -3)) scale(1.1); filter: drop-shadow(0 0 calc(var(--u) * 9) rgb(255 255 255 / .38)); }
-.shelf .app:is(:hover, :focus-visible) .called { color: #fff; }
-.shelf .app:active .icon { transform: scale(.94); transition-duration: .5s; }
+.shelf .large .app { font-size: calc(var(--u) * 16); }
+.shelf .opening .icon { animation: arriving .7s ease-in-out infinite alternate; }
+@keyframes arriving { from { opacity: .45; } }
+.shelf li:is(:hover, :has(:focus-visible)) .icon { scale: 1.1; }
+.shelf li:is(:hover, :has(:focus-visible)) img.icon { clip-path: circle(72%); filter: none; }
+.shelf li:is(:hover, :has(:focus-visible)) .disc { background: #fff; color: #000; }
+.shelf li:is(:hover, :has(:focus-visible)) .called { color: #fff; }
+.shelf .app:active .icon { scale: .96; }
 .shelf .app:focus-visible { outline: none; }
-.shelf .app:focus-visible .icon { outline: 2px solid #fff; outline-offset: 3px; }
+.shelf .app:focus-visible .icon { outline: 2px solid #fff; outline-offset: 0; }
 
 /* Out of the way until the app is pointed at. */
-.shelf .more { position: absolute; top: calc(var(--u) * -9); left: calc(50% + var(--s) / 2 - var(--u) * 15); width: calc(var(--u) * 26); height: calc(var(--u) * 26); border-radius: 50%; background: #fff; border: calc(var(--u) * 2) solid #0c0c0c; opacity: 0; scale: .6; transition: opacity .16s, scale .28s var(--swell); }
-.shelf .more::before { content: ""; position: absolute; inset: 0; margin: auto; width: calc(var(--u) * 3.4); height: calc(var(--u) * 3.4); border-radius: 50%; background: #000; box-shadow: calc(var(--u) * -5.4) 0 #000, calc(var(--u) * 5.4) 0 #000; }
-.shelf li:is(:hover, :has(:focus-visible)) .more { opacity: 1; scale: 1; }
-.shelf li .more:is(:hover, :focus-visible) { scale: 1.2; }
-.shelf .more:focus-visible { outline-offset: 1px; border-radius: 50%; }
+.shelf .more { position: absolute; top: calc(var(--u) * -8); left: calc(50% + var(--s) / 2 - var(--u) * 10); width: calc(var(--u) * 26); height: calc(var(--u) * 26); border-radius: 50%; background: #000; opacity: 0; transition: opacity .16s, scale .28s var(--swell); }
+.shelf .more::before { content: ""; position: absolute; inset: 0; margin: auto; width: calc(var(--u) * 3.6); height: calc(var(--u) * 3.6); border-radius: 50%; background: #fff; box-shadow: calc(var(--u) * -6) 0 #fff, calc(var(--u) * 6) 0 #fff; }
+.shelf li:is(:hover, :has(:focus-visible)) .more { opacity: 1; }
+.shelf li .more:is(:hover, :focus-visible) { scale: 1.25; }
+.shelf .more:focus-visible { outline-offset: 0; border-radius: 50%; }
 
-.card { --s: calc(var(--u) * 80); height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 10); text-align: center; font-size: calc(var(--u) * 15); }
-.card.tight { --s: calc(var(--u) * 54); gap: calc(var(--u) * 8); }
-.card > .icon { flex: none; width: var(--s); height: var(--s); border-radius: calc(var(--s) * .24); font-size: calc(var(--s) * .42); }
-.centre .card h2 { flex: none; margin: 0; max-width: 100%; overflow-wrap: anywhere; -webkit-line-clamp: 2; }
-.centre .card.tight h2 { font-size: calc(var(--u) * 21); }
+.card { --s: calc(var(--u) * 92); height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 12); text-align: center; font-size: calc(var(--u) * 17); }
+.card.tight { --s: calc(var(--u) * 60); gap: calc(var(--u) * 9); }
+.card img.icon { filter: none; }
+.card > .disc { border-radius: 50%; font-size: calc(var(--s) * .42); }
+.centre .card h2 { flex: none; margin: 0; max-width: 88%; overflow-wrap: anywhere; -webkit-line-clamp: 2; }
+.centre .card.tight h2 { font-size: calc(var(--u) * 24); }
 .card p { color: #b4b4b4; text-wrap: balance; }
-.card .does, .card .choose { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 7); }
-.card .does { gap: calc(var(--u) * 10); margin-bottom: calc(var(--u) * 4); }
-.card .pill { padding: calc(var(--u) * 5) calc(var(--u) * 13); border-radius: calc(var(--u) * 18); border: 1px solid #6a6a6a; color: #e4e4e4; white-space: nowrap; transition: transform .28s var(--swell), border-color .2s, color .2s, background .2s; }
-.card .does .pill { padding: calc(var(--u) * 8) calc(var(--u) * 17); border-radius: calc(var(--u) * 21); font-weight: 640; }
-.card .pill:is(:hover, :focus-visible) { transform: scale(1.06); border-color: #fff; color: #fff; }
-.card .pill:active { transform: scale(.97); }
-.card .pill[aria-disabled] { opacity: .6; transform: none; }
-.card .pill[aria-pressed=true] { background: #fff; border-color: #fff; color: #000; font-weight: 640; }
-.card .plain { padding: calc(var(--u) * 2) calc(var(--u) * 10); }
+.card .does { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 22); margin-bottom: calc(var(--u) * 10); }
+.card .choose { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 5) calc(var(--u) * 20); width: calc(var(--u) * 420); margin-top: calc(var(--u) * -8); }
+.card .apps-word { padding: calc(var(--u) * 3) 0; color: #dcdcdc; white-space: nowrap; text-decoration: underline transparent calc(var(--u) * 1.5); text-underline-offset: .25em; transition: color .2s, text-decoration-color .2s; }
+.card .apps-word:hover { color: #fff; text-decoration-color: #fff; }
+.card .apps-word[aria-disabled] { color: #a6a6a6; text-decoration-color: transparent; }
+.card .apps-word[aria-pressed=true] { font-weight: 700; color: #fff; }
+.card .choose .apps-word[aria-pressed=false] { color: #b4b4b4; }
+.card .plain { padding: calc(var(--u) * 6) calc(var(--u) * 10); }

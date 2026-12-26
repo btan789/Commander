@@ -40,6 +40,15 @@ test('links join people and distinctive subjects, not coincidences', () => {
   assert.deepEqual(pairs, ['mail-one', 'mail-review', 'review-topic']);
 });
 
+test('pointing at a star never repeats what is written beside it', async () => {
+  globalThis.window = {}; globalThis.location = { hash: '#demo' };
+  const { unsaid } = await import('../src/renderer/home.js');
+  assert.equal(unsaid({ text: 'Heat shield review', label: 'Heat shield review, 2:00 PM to 3:00 PM', more: '2:00 PM, Room 4' }, true), '');
+  assert.equal(unsaid({ text: 'Maya', label: 'Maya: on my way', more: 'on my way' }, true), '');
+  assert.equal(unsaid({ text: 'Priya', label: 'Priya: Numbers' }, true), 'Numbers');
+  assert.equal(unsaid({ label: 'Dad: Better than my eyes do' }, false), 'Dad: Better than my eyes do');
+});
+
 test('plain words', () => {
   const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, rain: hour === 15 ? 80 : 0 }));
   assert.match(weatherLine({ now: 14, code: 2, hours }, 13), /^14° and partly cloudy, rain likely around 3/);

@@ -209,6 +209,7 @@ const api = {
   readThread: (id) => texts.readThread(id),
   sendMessage: (guid, text) => texts.sendMessage(guid, text).then(() => refresh('messages')),
   openApp: mac.openApp,
+  showApp: (p) => { if (typeof p === 'string' && p.endsWith('.app') && path.isAbsolute(p)) shell.showItemInFolder(p); },
   quitApp: (pid) => mac.quitApp(pid).then(() => setTimeout(() => refresh('running'), 600)),
   findFiles: (q) => (isMac ? mac.findFiles(q) : []),
   openFile: async (p) => { const err = await shell.openPath(p); if (err) throw new Error(err); },

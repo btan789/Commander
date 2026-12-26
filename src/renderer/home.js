@@ -2,13 +2,22 @@
 // What needs the person now is set large; a quiet area is one small line beside its star.
 import { h, fill, weatherLine } from './util.js';
 import { state } from './state.js';
-import { along, onArm, project, shore } from './orbit.js';
+import { disc } from './shared.js';
+import { along, onArm, project, shore, strand } from './orbit.js';
 
 const LEAD = 0.6, NEWS = 0.45; // how much something must matter to be set large, and to be written out at all
 const SIDES = { messages: 1, day: 1, research: 1, apps: -1, mac: -1, ai: -1 };
-const REST = { messages: -132, day: 62, research: 214, ai: -196, mac: -62, apps: 120 }; // where each would like to be, in u from the middle
+const REST = { messages: -154, day: 42, research: 214, ai: -196, mac: -62, apps: 36 }; // where each would like to be, in u from the middle
+
+// The thing that matters most is set as large as its room allows, without breaking a word: how large, in u, and over
+// how many lines. A person's name stays whole for as long as it can.
+const FIT = [[50, 3], [45, 3], [40, 3], [35, 3], [30, 4], [26, 4], [22, 4], [19, 4]], NAME = [...FIT.map(([size]) => [size, 1]).slice(1, 5), ...FIT.slice(5)];
+const TALL = 160; // the most room it can take, in u
 
 const wander = (i) => Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1; // the same irregular place every time
+
+// What pointing at a star says under the search: only what isn't already written beside it.
+export const unsaid = (s, written) => (!written ? s.label : !s.more && s.label.startsWith(`${s.text}: `) ? s.label.slice(s.text.length + 2) : '');
 
 export function createHome({ el, systems, go, hoverable, onQuery, createCommand }) {
   const clock = h('div', { class: 'clock' }), date = h('div', { class: 'date' }), air = h('p', { class: 'air' }), told = h('p', { class: 'next' });
@@ -22,18 +31,36 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
   let shown = [];
 
   function make(sys, gl, level) {
-    const lead = gl.stars.find((s) => s.text && !s.now), parts = level === 'quiet' && !gl.list ? [] : gl.stars.filter((s) => s.text);
+    const lead = gl.stars.find((s) => s.text && !s.now), apps = gl.apps ? gl.stars : [], parts = level === 'quiet' ? [] : gl.stars.filter((s) => s.text);
     // A quiet area is one line and one star: pointing at either is pointing at both.
-    const only = !parts.length && gl.stars[0];
+    const only = !parts.length && !gl.apps && gl.stars[0];
     const press = (s) => ({ 'data-key': s.key, 'aria-label': s.label, onclick: s.run || (() => go(sys.id, s.item || s.key)), ...hoverable(s.key) });
-    const rows = parts.map((s) => ({ s, el: h('button', { class: `row${s === lead ? ` ${level}` : ''}${s === lead && s.text.length > 30 ? ' long' : ''}`, ...press(s) }, h('b', {}, s.icon && h('img', { src: s.icon, alt: '' }), s.text), s.more && h('small', {}, s.more)) }));
+    const rows = parts.map((s) => ({ s, el: h('button', { class: `row${s === lead ? ` ${level}` : ''}`, ...press(s) }, h('b', {}, s.text), s.more && h('small', {}, s.more)) }));
     rows.unshift({ el: h('button', { class: 'name', 'data-key': only?.key || `sys:${sys.id}`, 'aria-label': `${sys.title}. ${gl.line}`, onclick: () => go(sys.id), ...hoverable(only?.key || `sys:${sys.id}`) }, h('b', {}, sys.title), ' ', gl.line) });
     // Unread messages and later events beyond the ones written out: stars that can still be pointed at.
-    const loose = gl.stars.filter((s) => !parts.includes(s)).map((s) => ({ s, el: h('button', { class: 'point', tabindex: '-1', ...press(s), ...(s === only && { onclick: () => go(sys.id) }) }) }));
-    for (const s of gl.stars) labels.set(s.key, s === only || s.label === s.text ? '' : s.label);
+    const loose = gl.stars.filter((s) => !parts.includes(s) && !apps.includes(s)).map((s) => ({ s, el: h('button', { class: 'point', tabindex: '-1', ...press(s), ...(s === only && { onclick: () => go(sys.id) }) }) }));
+    // Open apps are stars with a face, and say their name when pointed at.
+    const icons = apps.map((s) => ({ s, el: h('button', { class: 'home-app', ...press(s) }, disc(s.app), h('span', {}, s.app.name)) }));
+    for (const s of gl.stars) labels.set(s.key, s === only || gl.apps ? '' : unsaid(s, parts.includes(s)));
     labels.set(`sys:${sys.id}`, '');
     const side = SIDES[sys.id];
-    return { id: sys.id, sys, side, level, gl, rows, loose, el: h('div', { class: `system ${side > 0 ? 'right' : 'left'} ${level}`, 'data-heat': `sys:${sys.id}` }, rows.map((r) => r.el), loose.map((l) => l.el)) };
+    return { id: sys.id, sys, side, level, gl, rows, loose, icons, el: h('div', { class: `system ${side > 0 ? 'right' : 'left'} ${level}`, 'data-heat': `sys:${sys.id}` }, rows.map((r) => r.el), [...loose, ...icons].map((l) => l.el)) };
+  }
+
+  const half = (r) => parseFloat(getComputedStyle(r.el.firstElementChild || r.el).lineHeight) / 2;
+  // The largest size whose longest word still fits, in as few lines as asked.
+  function fit(b, width, u, sizes) {
+    const kept = `${width.toFixed(1)} ${u}`;
+    if (b.dataset.fit === kept) return false;
+    b.dataset.fit = kept;
+    b.style.overflowWrap = 'normal';
+    for (const [size, lines] of sizes) {
+      b.style.fontSize = `${size * u}px`;
+      b.classList.toggle('long', size < 35);
+      if (b.scrollWidth <= width + 1 && b.scrollHeight <= Math.min(TALL, lines * size * 1.1 + 6) * u) return true;
+    }
+    b.style.overflowWrap = ''; // one enormous word has to break somewhere
+    return true;
   }
 
   // Each row starts at the edge of the arm, so the arm is the margin the type is set to.
@@ -47,13 +74,15 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
           let y = c.y - (c.tall || 0) / 2;
           c.tall = 0;
           for (const r of c.rows) {
-            const line = r.line ||= parseFloat(getComputedStyle(r.el.firstElementChild || r.el).lineHeight) / 2;
+            const line = r.line ||= half(r);
             r.y = y + line;
             // All of it clears the arm, down to its last line.
             const foot = r.y + Math.max(0, (r.tall || 0) - 2.2 * line), [x, low] = [r.y, foot].map((v) => side * shore(g, v, side));
             r.x = side * (Math.max(x, low) + gap);
             r.star = low > x + gap ? (r.y + foot) / 2 : r.y;
-            r.el.style.maxWidth = `${g.W / 2 - rim - Math.abs(r.x)}px`;
+            const width = g.W / 2 - rim - Math.abs(r.x);
+            r.el.style.maxWidth = `${width}px`;
+            if (r.el.classList.contains('lead') && fit(r.el.firstChild, width, u, c.id === 'messages' ? NAME : FIT)) { r.line = half(r); r.y = y + r.line; } // its star sits level with its first line
             r.tall = r.el.offsetHeight;
             y += r.tall; c.tall += r.tall;
           }
@@ -76,9 +105,17 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
       // What's written has its star on the edge of the arm. A quiet line has the only one.
       const name = c.rows[0], main = c.rows.length === 1 && c.loose[0];
       const at = c.rows.filter((r) => r.s || main).map((r) => along(g, r.star, side));
+      const { size, places } = strand(g, name.y + 38 * u, side, c.icons.length);
+      places.forEach((o, i) => {
+        for (const [k, v] of Object.entries({ translate: `${cx + o.left}px ${cy + o.top}px`, '--s': `${size}px`, '--nx': o.nx, '--ny': o.ny })) c.icons[i].el.style.setProperty(k, v);
+        at.push(o.x);
+      });
       const from = Math.min(...at, along(g, name.y, side)), to = Math.max(...at, from);
       const put = (l, o) => { const { x, y } = project(g, o.phi, o.rho); l.el.style.translate = `${cx + x}px ${cy + y}px`; return { ...l.s, ...o, loose: l !== main }; };
       c.stars = main ? [put(main, onArm(from, side))] : c.rows.filter((r) => r.s).map((r, i) => ({ ...r.s, ...onArm(at[i], side) }));
+      // Beside the one thing that leads, no other star is as bright.
+      if (c.level !== 'lead') c.stars = c.stars.map((s) => ({ ...s, v: Math.min(s.v, 0.6) }));
+      places.forEach(({ phi, rho }, i) => c.stars.push({ ...c.icons[i].s, phi, rho }));
       // The rest have sunk into the dust inside the arm: a few around the middle of it, many in a trail behind.
       const loose = c.loose.filter((l) => l !== main), n = loose.length, step = Math.min(0.075, 1.75 / Math.max(1, n));
       loose.forEach((l, i) => c.stars.push(put(l, onArm(n > 4 ? from - 0.1 - i * step : from + (i % 2 ? 1 : -1) * (0.07 + 0.045 * i), side, 0.045 + wander(i) * 0.075))));
@@ -114,7 +151,7 @@ export function createHome({ el, systems, go, hoverable, onQuery, createCommand 
   return {
     ask, bodies, labels, build, tick, coming, told,
     // The type the dust must keep clear of.
-    boxes: () => shown.flatMap((c) => c.rows.map((r) => ({ x: r.left, y: r.top, w: r.w, h: r.tall }))),
+    boxes: () => shown.flatMap((c) => [...c.rows.map((r) => ({ x: r.left, y: r.top, w: r.w, h: r.tall })), ...c.icons.filter((i) => i.el.matches(':hover, :focus-visible')).map((i) => { const { x, y, width: w, height: h } = i.el.lastChild.getBoundingClientRect(); return { x, y, w, h }; })]),
     stops: () => shown.map((c) => c.phi),
     door: (g, c, turn) => project(g, c.phi + turn, c.rho),
     find: (id) => shown.find((c) => c.id === id),

@@ -11,27 +11,28 @@ export function createApps() {
   // Held-down Enter must not press what comes next, such as Open on a card.
   el.addEventListener('keydown', (e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); });
   const shelf = h('ul', { class: 'shelf scroll', onpointerleave: redraw });
+  const gap = h('li', { class: 'apps-gap', role: 'presentation' }); // open ones above it, the rest below
   const tiles = new Map(); // path -> { el, button, app, face }
   const faces = new Map(); // group -> { el, sig }
   const opening = new Set(); // paths asked for, not open yet
   let now = null; // the open group
   let about = null; // path of the app being moved or quit
   let quitting = null; // { path, slow }
-  let drawn = '', scrolled = 0, order = [], inside = false;
+  let drawn = '', scrolled = 0, order = [], large = new Set(), inside = false;
   let press; // timer for a long press
 
-  /* ---------- the bodies ---------- */
+  /* ---------- the ring ---------- */
 
-  // A few of the group's icons, shown on its body.
+  // A group is a name and how many are open. Pointed at, it shows the first few apps in it instead of the number.
   function face(g) {
-    const few = g.apps.slice(0, 3), sig = JSON.stringify(few.map((a) => [a.path, a.name, !!a.icon]));
-    const f = faces.get(g.id) || { el: h('span', { class: 'few', 'aria-hidden': 'true' }) };
+    const few = g.apps.slice(0, 5), sig = JSON.stringify(few.map((a) => [a.path, a.name, !!a.icon]));
+    const f = faces.get(g.id) || { el: h('span', { class: 'apps-few', 'aria-hidden': 'true' }) };
     if (f.sig !== sig) { f.sig = sig; f.el.replaceChildren(...few.map(disc)); faces.set(g.id, f); }
     return f.el;
   }
 
   const items = () => groupApps(state.installed, state.running, state.settings.appGroups).map((g) => ({
-    key: `apps:${g.id}`, title: g.name, note: count(g), bright: g.open > 0, face: face(g), g,
+    key: `apps:${g.id}`, title: g.name, note: count(g), bright: g.open > 0, glow: 0.35 + Math.min(1, g.open * 0.4), face: face(g), g,
   }));
 
   /* ---------- opening and quitting ---------- */
@@ -85,14 +86,14 @@ export function createApps() {
       tiles.set(app.path, t);
     }
     if (t.app?.name !== app.name || t.app?.icon !== app.icon) {
-      t.button.replaceChildren(disc(app), h('span', { class: 'pip' }), h('span', { class: 'called' }, app.name));
+      t.button.replaceChildren(disc(app), h('span', { class: 'called' }, app.name));
       t.button.title = app.name;
     }
     t.app = app;
-    t.el.className = app.pid ? 'open' : opening.has(app.path) ? 'opening' : '';
+    t.el.className = `${large.has(app.path) ? 'large ' : ''}${app.pid ? 'open' : opening.has(app.path) ? 'opening' : ''}`;
     t.button.setAttribute('aria-label', app.pid ? `${app.name}, open` : app.name);
-    t.more.setAttribute('aria-label', app.pid ? `Move or quit ${app.name}` : `Move ${app.name}`);
-    t.more.title = app.pid ? 'Move or quit' : 'Move';
+    t.more.setAttribute('aria-label', app.pid ? `More for ${app.name}: move, show in Finder or quit` : `More for ${app.name}: move or show in Finder`);
+    t.more.title = 'More';
     return t.el;
   }
 
@@ -138,7 +139,7 @@ export function createApps() {
     for (const a of g.apps) if (a.pid) opening.delete(a.path);
     if (quitting && !g.apps.some((a) => a.path === quitting.path && a.pid)) quitting = null;
     // Nothing moves under the pointer, or a click could open the wrong app.
-    const was = key === shelf.dataset.of && shelf.matches(':hover') ? order : [];
+    const still = key === shelf.dataset.of && shelf.matches(':hover'), was = still ? order : [];
     const place = (a) => (was.indexOf(a.path) + 1 || was.length + 1);
     const apps = [...g.apps].sort((a, b) => place(a) - place(b));
     const waiting = !state.installed && !state.errors.installed, short = !state.installed && !!state.errors.installed;
@@ -155,29 +156,37 @@ export function createApps() {
     }
     shelf.dataset.of = key;
     order = apps.map((a) => a.path);
-    shelf.className = `shelf scroll ${g.apps.length > 6 ? 'small' : g.apps.length > 4 ? 'medium' : g.apps.length === 4 ? 'square' : ''}`;
+    // What's open is large and comes first. All of it is as large as there is room for.
+    if (!still) large = new Set(apps.filter((a) => a.pid).map((a) => a.path));
+    const top = apps.filter((a) => large.has(a.path)).length, rest = apps.length - top;
+    const alone = (n) => (n > 12 ? [42, 87] : n > 5 ? [64, 100] : n > 3 ? [78, 104] : [96, 142]); // size and room for each, in u
+    const [s, room] = !top || rest > 12 ? alone(rest) : rest > 5 ? [54, 86] : [62, 100], [big, wide] = rest > 12 ? [56, 87] : alone(top);
+    for (const [k, v] of Object.entries({ '--rest': s, '--room': room, '--large': big, '--wide': wide })) shelf.style.setProperty(k, v);
     const list = apps.map(tile);
+    if (top && rest) list.splice(top, 0, gap);
     for (const path of tiles.keys()) if (!g.apps.some((a) => a.path === path)) tiles.delete(path);
     // Tiles are kept, so what's on the shelf only moves when something really changed.
     if (list.length !== shelf.children.length || list.some((t, i) => shelf.children[i] !== t)) fill(shelf, list);
     if (shelf.parentNode !== el || el.childElementCount !== 2) fill(el, h('header', {}), shelf);
     const say = short ? 'Only open apps are shown for now' : `${g.open ? `${g.open} of ${g.apps.length} open` : count(g)}${waiting ? ', finding the rest…' : ''}`;
-    el.firstChild.replaceChildren(h('h2', {}, g.name), h('p', {}, g.open > 0 && h('span', { class: 'pip' }), say));
+    el.firstChild.replaceChildren(h('h2', {}, g.name), h('p', {}, say));
     shelf.scrollTop = scrolled;
   }
 
-  // One app: open it, quit it, or say where it belongs.
+  // One app: open it, quit it, find it, or say where it belongs.
   function card(app, g) {
     const busy = quitting?.path === app.path && quitting;
+    const does = (key, text, onclick, extra) => h('button', { class: 'apps-word', 'data-key': key, onclick, ...extra }, text);
     return h('div', { class: `card${busy?.slow || app.name.length > 22 ? ' tight' : ''}` },
       disc(app), h('h2', {}, app.name),
       busy?.slow && h('p', { role: 'status' }, 'Still open. It may be asking you to save your work.'),
       h('div', { class: 'does' },
         h('button', { class: 'main', 'data-key': 'go', onclick: () => launch(app) }, app.pid ? 'Switch to it' : opening.has(app.path) ? 'Opening…' : 'Open'),
         // The Mac starts Finder again as soon as it quits.
-        app.pid && app.id !== 'com.apple.finder' && h('button', { class: 'pill', 'data-key': 'quit', 'aria-disabled': busy && !busy.slow && 'true', onclick: () => { if (!busy || busy.slow) quit(app); } }, busy && !busy.slow ? 'Quitting…' : 'Quit')),
+        app.pid && app.id !== 'com.apple.finder' && does('quit', busy && !busy.slow ? 'Quitting…' : 'Quit', () => { if (!busy || busy.slow) quit(app); }, { 'aria-disabled': busy && !busy.slow && 'true' }),
+        does('show', 'Show in Finder', () => act('showApp', app.path))),
       h('p', { id: 'keep-in' }, 'Keep it in'),
-      h('div', { class: 'choose', role: 'group', 'aria-labelledby': 'keep-in' }, GROUPS.map((x) => h('button', { class: 'pill', 'data-key': `in:${x.id}`, 'aria-pressed': String(x.id === g.id), onclick: () => (x.id === g.id ? less() : put(app, x.id)) }, x.name))),
+      h('div', { class: 'choose', role: 'group', 'aria-labelledby': 'keep-in' }, GROUPS.map((x) => does(`in:${x.id}`, x.name, () => (x.id === g.id ? less() : put(app, x.id)), { 'aria-pressed': String(x.id === g.id) }))),
       h('button', { class: 'plain', 'data-key': 'back', onclick: less }, `Back to ${g.name}`));
   }
 
@@ -191,7 +200,9 @@ export function createApps() {
     },
     glance() {
       const on = state.running || [];
-      return { weight: 0.3, list: true, line: on.length ? `${on.length} open` : state.running ? 'None open' : '', stars: on.slice(0, 9).map((a) => ({ key: `app:${a.path}`, label: a.name, text: a.name, icon: a.icon, v: 0.42, run: () => act('openApp', a.path) })) };
+      return { weight: 0.3, line: on.length ? `${on.length} open` : state.running ? 'None open' : '',
+        // Each one open is an icon on the arm: home.js knows how to string them along it.
+        ...(on.length ? { apps: true, stars: on.slice(0, 28).map((a) => ({ key: `app:${a.path}`, label: a.name, app: a, v: 0.42, run: () => act('openApp', a.path) })) } : { stars: [{ key: 'apps', label: '', v: 0.3 }] }) };
     },
   };
 }
