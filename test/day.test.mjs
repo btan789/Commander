@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 
 // The page's modules expect a window; the logic under test doesn't use it.
 globalThis.window = {}; globalThis.location = { hash: '#demo' };
-const { clear, plan, detail, forecast, dayStart, dateKey, dayTitle } = await import('../src/renderer/systems/day.js');
+const { clear, plan, detail, forecast, dayStart, dateKey, dayTitle, wet } = await import('../src/renderer/systems/day.js');
 const { shape } = createRequire(import.meta.url)('../src/main/sources/weather.js');
 
 const at = (d, h, m = 0) => new Date(2026, 5, d, h, m).getTime();
@@ -47,10 +47,10 @@ test('day: something past midnight says when it ends, and is only live today', (
 test('day: now keeps clear of what is around it, and in order', () => {
   assert.equal(clear(0.5, []), 0.5);
   assert.equal(clear(0.5, [0.2, 0.8]), 0.5);
-  assert.equal(clear(0.5, [0.51]), 0.51 - 0.04);
-  assert.equal(clear(0.5, [0.49]), 0.49 + 0.04);
-  const between = clear(0.5, [0.49, 0.54]); // no room for both: halfway
-  assert.ok(between > 0.49 && between < 0.54);
+  assert.equal(clear(0.5, [0.51]), 0.51 - 0.02);
+  assert.equal(clear(0.5, [0.49]), 0.49 + 0.02);
+  const between = clear(0.5, [0.49, 0.52]); // no room for both: halfway
+  assert.ok(between > 0.49 && between < 0.52);
 });
 
 test('day: where and who, in a few words', () => {
@@ -65,17 +65,19 @@ test('day: where and who, in a few words', () => {
 test('day: weather in one line', () => {
   const w = { high: 17, low: 8, code: 61 };
   const rain = (o, from) => forecast({ ...w, chance: chance(o) }, from)[1];
-  assert.equal(forecast({ ...w, chance: chance({}) })[0], 'High 17°, low 8°');
-  assert.equal(rain({ 4: 15 }), 'Rain unlikely');
-  assert.equal(rain({ 15: 60, 16: 80, 17: 70, 18: 20 }), '80% chance of rain 3 to 6 PM');
-  assert.equal(rain({ 10: 50, 11: 50, 12: 50, 13: 40 }), '50% chance of rain 10 AM to 2 PM');
+  assert.equal(forecast({ ...w, chance: chance({}) })[0], '8° to 17°');
+  assert.equal(rain({ 4: 15 }), 'dry');
+  assert.equal(rain({ 4: 15 }, 6), 'dry from here');
+  assert.equal(forecast({ ...w, code: 0, chance: chance({}) })[1], 'clear');
+  assert.equal(rain({ 15: 60, 16: 80, 17: 70, 18: 20 }), 'rain likely 3 to 6 PM');
+  assert.equal(rain({ 10: 50, 11: 50, 12: 50, 13: 40 }), 'rain likely 10 AM to 2 PM');
   assert.equal(rain({ 17: 40 }), '40% chance of rain around 5 PM');
-  assert.equal(rain({ 21: 60, 22: 60, 23: 60 }), '60% chance of rain 9 PM to midnight');
+  assert.equal(rain({ 21: 60, 22: 60, 23: 60 }), 'rain likely 9 PM to midnight');
   // Later today, this morning's rain is no longer news.
   assert.equal(rain({ 8: 90, 9: 90, 20: 30 }, 14), '30% chance of rain around 8 PM');
-  assert.equal(rain({ 13: 80, 14: 80, 15: 80 }, 14), '80% chance of rain until 4 PM');
-  assert.equal(rain(Array(24).fill(70), 12), '70% chance of rain until midnight');
-  assert.match(forecast({ ...w, code: 73, chance: chance(Array(24).fill(70)) })[1], /^70% chance of snow most of the day$/);
+  assert.equal(rain({ 13: 80, 14: 80, 15: 80 }, 14), 'rain likely until 4 PM');
+  assert.equal(rain(Array(24).fill(70), 12), 'rain likely until midnight');
+  assert.match(forecast({ ...w, code: 73, chance: chance(Array(24).fill(70)) })[1], /^snow likely most of the day$/);
 });
 
 test('day: steps by date, through both clock changes', () => {
@@ -115,7 +117,7 @@ test('home: what is counted is what there is a star for, and only what is still 
   const { state } = await import('../src/renderer/state.js'), { createDay } = await import('../src/renderer/systems/day.js'), { createMessages } = await import('../src/renderer/systems/messages.js');
   globalThis.document = { createElement: () => ({ style: { setProperty() {} }, addEventListener() {}, setAttribute() {}, append() {} }) };
   const tick = globalThis.setInterval;
-  globalThis.setInterval = () => {};
+  globalThis.setInterval = globalThis.addEventListener = () => {};
   const day = createDay({ go() {} }), messages = createMessages({ go() {} });
   globalThis.setInterval = tick;
   const noon = new Date().setHours(12, 0, 0, 0), hour = 3600000, real = Date.now;
@@ -127,6 +129,15 @@ test('home: what is counted is what there is a star for, and only what is still 
     assert.equal(g.line, '3 left today');
     assert.deepEqual(g.stars.map((s) => s.key), ['on', 'now', 'next', 'last']); // partway through what's on
     assert.equal(g.stars[1].text, 'Ends in 1 hr');
+    // On the week, today is what's left of it too.
+    assert.equal(day.items()[0].note, 'on and 2 more');
+    // A trail is as long as its event: across midnight it carries on, and all day is midnight to midnight.
+    const start = dayStart(noon), night = dayStart(noon, 1) - hour;
+    state.calendar = [ev('two', start + 9 * hour, start + 11 * hour), ev('four', start + 13 * hour, start + 17 * hour), ev('night', night, night + 3 * hour), ev('all', dayStart(noon, 2), dayStart(noon, 3), { allDay: true })];
+    const [one, two, three] = day.items().map((it) => it.stars.filter((s) => !s.now)), long = (s) => s.till - s.at;
+    assert.ok(Math.abs(long(one[1]) - 2 * long(one[0])) < 1e-9);
+    assert.deepEqual([one[2].till, two[0].at, two[0].carried, two.length], [1, 0, true, 1]);
+    assert.deepEqual([three[0].at, three[0].till, three[0].thin], [0, 1, true]);
     state.calendar = list.filter((e) => e.id !== 'on');
     g = day.glance();
     assert.deepEqual(g.stars.map((s) => s.key), ['now', 'next', 'last']);

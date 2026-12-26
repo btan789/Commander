@@ -192,6 +192,7 @@ function placeItems(placed, n) {
     }
     const name = it.title + (it.aside ? ` ${it.aside}` : '');
     if (el.firstChild.textContent !== name) { el.firstChild.replaceChildren(it.title, ...(it.aside ? [' ', h('i', {}, it.aside)] : [])); el.size = null; }
+    el.ariaDescription = it.say || null; // what only its brightness shows
     if (el.lastChild.textContent !== (it.note || '')) { el.lastChild.textContent = it.note || ''; el.size = null; }
     // An item can put a small element of its own between its title and note.
     const face = el.childElementCount > 2 ? el.children[1] : null;
@@ -224,7 +225,7 @@ function placeDots(it) {
   dotted = sig;
   let edge = -1e9;
   dots = mine.map((s) => {
-    const o = spot(g, s.at - 0.5, list.length, q), clear = o.x - edge > 46 * g.u;
+    const o = spot(g, s.at - 0.5, list.length, running.get('shape')?.to ?? q), clear = o.x - edge > 46 * g.u;
     const el = h('button', { class: 'dot', tabindex: '-1', 'data-heat': `star:${s.key}`, 'aria-label': s.label, onclick: () => here && go(here.id, s.key) }, clear && s.when && h('small', {}, s.when));
     if (clear && s.when) edge = o.x;
     el.style.translate = `${o.x}px ${o.y}px`;
@@ -373,7 +374,7 @@ function leanTo(v) {
 addEventListener('wheel', (e) => {
   if (e.ctrlKey || overlay.className || e.target.closest?.('#controls')) return;
   // Inside the middle, scrolling reads; anywhere else, it turns.
-  const box = here && e.target.closest?.('.letter, .thread, textarea, .scroll');
+  const box = here && e.target.closest?.('textarea, .scroll');
   if (box && box.scrollHeight > box.clientHeight + 1) return;
   if (e.target.closest?.('.results')) return;
   e.preventDefault();
