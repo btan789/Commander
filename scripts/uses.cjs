@@ -44,30 +44,79 @@ const uses = {
       await key('Escape'); await wait(900);
     }
   },
-  async 'the volume can be dragged and scrolled where it is'({ level, wait, p, at }) {
+  async 'the controls open for a pointer that rests on them, not one passing by, and close when it has gone'({ wait, p }) {
+    const opened = () => p.locator('.pod.open').count();
+    await p.mouse.move(500, 700);
+    for (let x = 500; x <= 940; x += 11) { await p.mouse.move(x, 850); await wait(12); }
+    for (let y = 880; y >= 500; y -= 11) { await p.mouse.move(700, y); await wait(12); }
+    await wait(300);
+    assert.equal(await opened(), 0, 'it opened for a pointer passing by');
+    await p.mouse.move(720, 850, { steps: 4 }); await wait(500);
+    assert.equal(await opened(), 1, 'resting on it did not open it');
+    await p.mouse.move(980, 860, { steps: 20 }); await wait(900); // out along what has unfolded
+    assert.equal(await opened(), 1, 'it closed on the way into it');
+    await p.mouse.move(980, 600, { steps: 4 }); await wait(250);
+    assert.equal(await opened(), 1, 'it closed at once');
+    await p.mouse.move(980, 860, { steps: 4 }); await wait(900);
+    assert.equal(await opened(), 1, 'coming back did not keep it open');
+    await p.mouse.move(980, 500, { steps: 4 }); await wait(1000);
+    assert.equal(await opened(), 0, 'it stayed when the pointer had gone');
+    await p.mouse.click(720, 850); await p.mouse.move(980, 500); await wait(1200);
+    assert.equal(await opened(), 1, 'pressed, it did not stay');
+  },
+  async 'opening moves nothing that was there, and a press meant to open it changes nothing'({ wait, p }) {
+    const at = () => p.evaluate(() => ['.pod-rim', '.pod-rim i', '.level', '.i-charge'].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.x, b.y].map(Math.round); }));
+    const was = await at(), wifi = () => p.evaluate(async () => (await import('/state.js')).state.system.wifi);
+    const mark = await p.locator('.i-wifi').nth(2).boundingBox();
+    await p.mouse.move(mark.x + 8, mark.y + 4, { steps: 3 });
+    await p.waitForSelector('.pod.open'); await p.mouse.down(); await p.mouse.up(); await wait(600);
+    assert.equal(await wifi(), true);
+    assert.deepEqual(await at(), was);
+    await p.mouse.down(); await p.mouse.up(); await wait(200);
+    assert.equal(await wifi(), false);
+  },
+  async 'the volume can be dragged and scrolled where it is, closed, opening or open'({ level, wait, p, at }) {
     const knob = await p.locator('.pod-rim i').boundingBox(), x = knob.x + knob.width / 2, y = knob.y + knob.height / 2;
-    await p.mouse.move(x, y); await wait(600);
-    assert.equal(await p.locator('.pod.open').count(), 0, 'pointing opens nothing');
-    await p.mouse.down(); await p.mouse.move(x + 60, y, { steps: 6 }); await p.mouse.up(); await wait(200);
-    const loud = await level();
-    assert.ok(loud > 55 && loud < 75, `${loud}%`);
-    for (let i = 0; i < 5; i++) { await p.mouse.wheel(0, 30); await wait(20); }
-    await wait(200);
-    assert.notEqual(await level(), loud);
+    for (const [i, rested] of [0, 200, 700].entries()) {
+      await p.mouse.move(720, 300); await wait(1200);
+      await p.mouse.move(i ? 720 : x, y); await wait(rested);
+      await p.mouse.down(); await p.mouse.move(x + 60, y, { steps: 6 }); await p.mouse.up(); await wait(200);
+      const loud = await level();
+      assert.ok(loud > 58 && loud < 72, `${loud}% after ${rested} ms`);
+      for (let n = 0; n < 5; n++) { await p.mouse.wheel(0, 30); await wait(20); }
+      await wait(200);
+      assert.ok(await level() > loud);
+    }
     assert.equal(await at(), 'home');
   },
   async 'the open controls leave the way home clear, and clicking away only closes them'({ open, wait, at, p }) {
     await open('day');
     await p.click('.pod .glance'); await wait(500);
     const home = await p.locator('.clockhome').boundingBox();
-    assert.ok(await p.evaluate(({ x, y, width, height }) => document.elementFromPoint(x + width / 2, y + height / 2).className === 'clockhome', home));
+    assert.ok((await p.locator('.pod').boundingBox()).width <= 720, 'it is wider than half the screen');
+    assert.ok(await p.evaluate(({ x, y, width, height }) => [0.02, 0.5, 0.98].every((k) => document.elementFromPoint(x + width / 2, y + height * k).className === 'clockhome'), home));
     for (const [x, y] of [[60, 450], [720, 300]]) {
       await p.mouse.click(x, y); await wait(700);
       assert.deepEqual([await at(), await p.locator('.pod.open').count()], ['day', 0]);
       await p.click('.pod .glance'); await wait(400);
     }
-    await p.keyboard.press('Escape'); await wait(300);
+    await p.keyboard.press('Escape'); await wait(500);
     assert.deepEqual([await at(), await p.locator('.pod.open').count(), await p.locator(':focus-visible').count()], ['day', 0, 0]);
+  },
+  async 'the controls work from the keyboard, the ways of leaving last, and Escape goes back one step at a time'({ key, wait, p }) {
+    const on = () => p.evaluate(() => document.activeElement.ariaLabel || document.activeElement.textContent);
+    await p.focus('.pod .glance'); await key('Enter'); await wait(300);
+    const been = [await on()];
+    while (been.length < 12 && been.at(-1) !== 'Power') { await key('Tab'); been.push(await on()); }
+    assert.deepEqual(been.map((s) => s.split(',')[0]), ['Volume', 'Mute', 'Previous song', 'Pause', 'Next song', 'Wi-Fi', 'Bluetooth', 'Do Not Disturb', 'Dark mode', 'Brighter', 'Dimmer', 'Power']);
+    await key('Enter'); await wait(300);
+    assert.equal(await on(), 'Sleep');
+    await key('Tab'); await key('Tab'); await key('Enter'); await wait(300);
+    assert.equal(await on(), 'Cancel');
+    await key('Escape'); assert.equal(await on(), 'Restart');
+    await key('Escape'); assert.equal(await on(), 'Power');
+    await key('Escape'); await wait(300);
+    assert.deepEqual([await on(), await p.locator('.pod.open').count()], [await p.locator('.glance').getAttribute('aria-label'), 0]);
   },
   async 'without a reading, the controls can still try again and put the Mac to sleep'({ wait, p }) {
     await p.evaluate(() => window.push('system', undefined)); // or it would keep the last good reading
@@ -165,7 +214,7 @@ const uses = {
         open: async (id) => { for (let i = 0; i <= AREAS.indexOf(id); i++) { await key('ArrowRight'); await wait(60); } await wait(1900); assert.equal(await at(), id); },
         flick: async (dir) => { for (const d of [6, 18, 34, 40, 30, 18, 8, 3]) { await p.mouse.wheel(dir * d, 0); await wait(12); } },
         top: () => p.evaluate(() => (document.querySelector('.paged .pages > .on h2') || document.querySelector('.centre h2'))?.textContent),
-        level: async () => parseInt(await p.locator('.pod .glance').innerText(), 10),
+        level: async () => parseInt(await p.locator('.pod .level').innerText(), 10),
         topics: () => p.evaluate(async () => (await import('/state.js')).state.topics.length) });
       assert.deepEqual(errors, []);
       console.log('holds ', name);

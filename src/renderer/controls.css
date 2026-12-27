@@ -1,111 +1,98 @@
-/* The controls below the middle. #controls is placed by app.js at the bottom centre of the pod; things rise from it.
-   They have a solid black ground of their own, so they can stand in front of the galaxy. */
-#controls { --u: 1px; position: fixed; width: 0; height: 0; z-index: 4; }
-.pod { --grow: .3s cubic-bezier(.2, 1, .4, 1); position: absolute; bottom: calc(var(--u) * -4); left: 0; width: calc(var(--u) * 1090); height: calc(var(--u) * 46); transform: translateX(-50%); color: #fff; font-size: calc(var(--u) * 15); pointer-events: none; transition: width var(--grow), height var(--grow); }
-.pod.open { height: calc(var(--u) * 80); }
+/* The controls below the middle, placed from the bottom of the window. Closed, only the arc and what is under it are
+   here; the rest waits at the ends of the arc. The galaxy parts for it, so it needs no ground of its own. */
+#controls { --u: 1px; position: fixed; left: 50%; bottom: 0; width: 0; height: 0; z-index: 4; }
+.pod { position: absolute; bottom: 0; left: calc(var(--u) * -240); width: calc(var(--u) * 480); height: calc(var(--u) * 80); color: #fff; font-size: calc(var(--u) * 15); pointer-events: none; }
+.pod.open { pointer-events: auto; border-radius: 50% 50% 0 0 / 60% 60% 0 0; }
+.pod.asks { left: calc(var(--u) * -320); width: calc(var(--u) * 640); border-radius: 0; }
 .pod svg { display: block; width: calc(var(--u) * 20); height: calc(var(--u) * 20); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
 .pod .solid { fill: currentColor; stroke-width: 1.4; }
 .pod button { text-align: center; }
-.pod :is(button, .pod-ground, .pod-grab) { pointer-events: auto; }
-.pod.asks .all button, .pod.asks .pod-grab { pointer-events: none; }
-.pod > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.pod-ground { fill: #000; stroke: none; }
-/* Open, the dust fades into it rather than being cut. */
-.pod.open > svg:first-child { filter: blur(calc(var(--u) * 5)); }
+.pod :is(button, .bit, .pod-grab) { pointer-events: auto; }
+.pod.asks :is(.all *, .pod-grab) { pointer-events: none; }
 
-/* The arc: a thin line, bright and dusted with stars as far as the volume goes, with a star where it ends. It is the
-   same slider open or not: only longer. */
-.pod-rim { position: absolute; z-index: 1; left: calc(var(--u) * 16); right: calc(var(--u) * 16); top: calc(var(--u) * 5); height: calc(var(--u) * 9); transition: height var(--grow), opacity .2s; }
-.pod.open .pod-rim { height: calc(var(--u) * 15); }
+/* The arc: a thin line, bright as far as the volume goes, with a star where it ends. It never moves. */
+.pod-rim { position: absolute; left: 50%; bottom: calc(var(--u) * 63); width: calc(var(--u) * 200); height: calc(var(--u) * 9); margin-left: calc(var(--u) * -100); transition: opacity .2s; }
 .pod-rim > svg { width: 100%; height: 100%; }
 .pod-rim path { vector-effect: non-scaling-stroke; transition: stroke .2s; }
 .pod-track { stroke: #6a6a6a; stroke-width: calc(var(--u) * 1.25); }
-.pod:hover .pod-track { stroke: #a6a6a6; }
+.pod:is(:hover, .open) .pod-track { stroke: #a6a6a6; }
 .pod-lit { stroke: #fff; stroke-width: calc(var(--u) * 2.25); }
-.pod-dust { stroke: #fff; stroke-width: calc(var(--u) * 1.2); opacity: 0; transition: opacity .3s; }
-.pod.open .pod-dust { opacity: .75; }
-.pod-grab { stroke: transparent; stroke-width: calc(var(--u) * 20); stroke-linecap: butt; }
+.pod-grab { stroke: transparent; stroke-width: calc(var(--u) * 22); }
 .pod-rim i { position: absolute; width: calc(var(--u) * 9); height: calc(var(--u) * 9); margin: calc(var(--u) * -4.5); border-radius: 50%; background: #fff; box-shadow: 0 0 0 calc(var(--u) * 2.5) #000, 0 0 calc(var(--u) * 14) calc(var(--u) * 3) rgb(255 255 255 / .3); pointer-events: none; transition: scale .28s var(--swell); }
 .pod-rim:has(.pod-grab:is(:hover, :active)) i { scale: 1.6; }
 .pod-rim.muted .pod-lit { stroke: #8a8a8a; stroke-dasharray: 1 6; }
 .pod-rim.muted i { background: #8a8a8a; box-shadow: 0 0 0 calc(var(--u) * 2.5) #000; }
-.pod.open .pod-rim.muted .pod-dust { opacity: 0; }
-.pod.asks .pod-rim { opacity: .25; }
+.pod.asks .pod-rim { opacity: 0; }
 /* The slider itself is for the keyboard and for screen readers. */
-.pod input { position: absolute; inset: 0 calc(var(--u) * 16) auto; width: auto; margin: 0; opacity: 0; pointer-events: none; }
+.pod input { position: absolute; left: calc(50% - var(--u) * 100); bottom: calc(var(--u) * 63); width: calc(var(--u) * 200); margin: 0; opacity: 0; pointer-events: none; }
 .pod:has(input:focus-visible) .pod-rim i { outline: calc(var(--u) * 1.5) solid #fff; outline-offset: calc(var(--u) * 3); }
 
-.pod .glance { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: max-content; height: calc(var(--u) * 34); display: flex; align-items: center; gap: calc(var(--u) * 20); padding: 0 calc(var(--u) * 26); font-weight: 600; white-space: nowrap; }
-.pod .glance:focus-visible { outline-offset: calc(var(--u) * -6); border-radius: calc(var(--u) * 17); }
+/* Under it, open or not: how loud at one foot, Wi-Fi at the other, and the battery between them. */
+.panel { position: absolute; inset: 0; }
+.all { position: absolute; left: 50%; bottom: calc(var(--u) * 29); width: calc(var(--u) * 200); height: calc(var(--u) * 28); margin-left: calc(var(--u) * -100); display: flex; align-items: center; justify-content: space-between; transition: opacity .2s; }
+.pod.asks .all { opacity: 0; }
+.glance { position: absolute; left: 50%; bottom: calc(var(--u) * 26); width: calc(var(--u) * 216); height: calc(var(--u) * 34); margin-left: calc(var(--u) * -108); border-radius: calc(var(--u) * 17); font-weight: 600; }
+.pod .glance:focus-visible { border-radius: calc(var(--u) * 17); outline: 1.5px solid #8a8a8a; outline-offset: 0; }
 .pod.open .glance { visibility: hidden; }
-.pod .bit { display: flex; align-items: center; gap: calc(var(--u) * 7); font-weight: 600; }
-.pod .glance .bit { transition: scale .28s var(--swell); }
-.pod .glance:hover .bit { scale: 1.1; }
+.pod .bit { display: flex; align-items: center; gap: calc(var(--u) * 5); font-weight: 600; white-space: nowrap; }
+.pod .bit.dim { opacity: .45; }
 .pod .faint path:not(:first-child) { opacity: .3; }
 .pod .i-shell { stroke-width: 1.7; }
 .pod .i-charge { stroke: none; transform-origin: 4.8px 0; transition: transform .4s; }
 .pod .i-bolt { stroke-width: .6; }
 .pod .i-gap { stroke: #000; }
-.pod .ball .i-gap { stroke: #242424; }
+.pod.open .ball .i-gap { stroke: #262626; }
 
-/* Everything else stands in one row under it: how loud at the foot the arc is lit from, and how long is left at the other. */
-.pod .panel { position: absolute; bottom: 0; left: 50%; width: calc(var(--u) * 1090); height: calc(var(--u) * 80); margin-left: calc(var(--u) * -545); opacity: 0; visibility: hidden; transition: opacity .12s, visibility 0s .12s; }
-.pod.open .panel { opacity: 1; visibility: visible; transition: opacity .2s .06s; }
-.pod .all { position: absolute; inset: calc(var(--u) * 22) calc(var(--u) * 16) 0; display: flex; align-items: flex-end; justify-content: space-between; transition: opacity .2s; }
-/* What is either side of the music has as much room, so the music is in the middle. */
-.pod-half { flex: 1; display: flex; align-items: flex-end; justify-content: space-between; }
-.pod.asks .all { opacity: 0; }
-.pod button { transition: color .2s, opacity .2s; }
-.pod button:disabled { opacity: .45; pointer-events: none; }
-.pod-foot { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; font-weight: 600; line-height: calc(var(--u) * 18); }
-.pod-cell { align-items: flex-end; gap: calc(var(--u) * 5); }
-.pod-cell small { font-size: calc(var(--u) * 14); font-weight: 440; color: #b4b4b4; white-space: nowrap; }
-.pod-mute { width: calc(var(--u) * 32); height: calc(var(--u) * 32); display: grid; place-items: center; border-radius: 50%; }
-.pod-mute:hover { background: #2c2c2c; }
+.ball { display: grid; place-items: center; flex: none; width: calc(var(--u) * 28); height: calc(var(--u) * 28); border-radius: 50%; transition: background .2s, color .1s, transform .28s var(--swell); }
+.pod button:focus-visible { border-radius: calc(var(--u) * 16); outline-offset: 2px; }
+.moon:focus-visible { outline: none; }
+.moon:focus-visible .ball { outline: 2px solid #fff; outline-offset: 2px; }
+.pod.open button:hover .ball, .pod button.ball:hover { transform: scale(1.12); }
+.pod.open button:not([aria-pressed=true]):hover .ball, .pod button.ball:hover { background: #3a3a3a; }
+.pod button:active .ball, .pod button.ball:active { transform: scale(.94); }
+/* What is on or off is a disc: white is on. What only does something has none. */
+.pod.open [aria-pressed=false]:not(:hover) .ball { background: #262626; }
+.pod.open [aria-pressed=true] .ball { background: #fff; color: #000; }
 
-.pod .ball { display: grid; place-items: center; flex: none; width: calc(var(--u) * 32); height: calc(var(--u) * 32); border-radius: 50%; transition: background .2s, color .2s, transform .28s var(--swell); }
-.pod :is(.ball, .pod-mute):focus-visible { border-radius: 50%; }
-.pod .round .ball { background: #242424; }
-.pod [aria-pressed=true] .ball { background: #fff; color: #000; }
-.pod :is(button.ball, .round):hover .ball, .pod button.ball:hover { transform: scale(1.1); }
-.pod button.ball:hover { background: #2c2c2c; }
-.pod .round:not([aria-pressed=true]):hover .ball { background: #3a3a3a; }
-.pod button.ball:active, .pod .round:active .ball { transform: scale(.94); }
+/* The rest unfolds from the ends of the arc, each a little after the one inside it. */
+.moon { position: absolute; left: calc(50% + var(--u) * var(--x)); bottom: calc(var(--u) * (var(--y) - 29)); margin: calc(var(--u) * -19); padding: calc(var(--u) * 4); opacity: 0; visibility: hidden; transform: translate(calc(var(--u) * var(--from)), calc(var(--u) * (var(--y) - 63))) scale(.3); transition: transform .2s ease-in, opacity .14s, visibility 0s .2s; }
+.moon .ball { width: calc(var(--u) * 30); height: calc(var(--u) * 30); }
+.pod.open .moon { opacity: 1; visibility: visible; transform: none; transition: transform .38s cubic-bezier(.2, 1.1, .4, 1) calc(var(--after) * 45ms), opacity .2s calc(var(--after) * 45ms); }
+.moon:disabled { pointer-events: none; }
+.moon:disabled .ball { opacity: .45; }
+.moon:not([aria-pressed]) .ball { color: #b4b4b4; }
+.moon:is(:hover, [aria-expanded=true]) .ball { color: #fff; }
 
-.pod .music { flex: none; width: calc(var(--u) * 236); padding: 0 calc(var(--u) * 2); text-align: center; }
-.pod .song { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: calc(var(--u) * 20); }
-.pod .song b { font-size: calc(var(--u) * 16); font-weight: 640; }
-.pod-by { font-size: calc(var(--u) * 14.5); color: #b4b4b4; }
-.pod .two { display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 8); }
-.pod .music .two { height: calc(var(--u) * 34); }
-.pod .pod-play svg { width: calc(var(--u) * 27); height: calc(var(--u) * 27); }
-.pod .pill { height: calc(var(--u) * 30); padding: 0 calc(var(--u) * 15); border-radius: calc(var(--u) * 15); background: #242424; font-weight: 600; white-space: nowrap; flex: none; transition: background .2s, transform .28s var(--swell); }
+/* What is pointed at says its name on the bottom line, on its own side, in place of the song: always in the same two spots. */
+.pod-name { position: absolute; width: calc(var(--u) * 200); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #b4b4b4; font-size: calc(var(--u) * 15); font-weight: 440; line-height: calc(var(--u) * 32); opacity: 0; pointer-events: none; transition: opacity .16s; }
+.bit .pod-name { left: calc(var(--u) * 160); bottom: calc(var(--u) * -29); text-align: left; }
+.bit.left .pod-name { left: auto; right: calc(var(--u) * 160); text-align: right; }
+.moon .pod-name { left: calc(var(--u) * (79 - var(--x))); bottom: calc(var(--u) * (19 - var(--y))); text-align: left; }
+.moon.left .pod-name { left: auto; right: calc(var(--u) * (79 + var(--x))); text-align: right; }
+.pod-name b { color: #fff; font-weight: 640; }
+.pod.open:not(.leaving) :is(:hover, :focus-visible) > .pod-name { opacity: 1; }
+.all:has(> .left:is(:hover, :focus-visible)) > .music > b, .all:has(> :is(.bit, .moon):not(.left):is(:hover, :focus-visible)) > .music > :not(b, .two) { opacity: 0; }
+
+/* Along the bottom: what is playing, or the ways of leaving. */
+.pod-foot { position: absolute; left: 50%; bottom: calc(var(--u) * -29); width: calc(var(--u) * 400); height: calc(var(--u) * 32); margin-left: calc(var(--u) * -200); display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 12); opacity: 0; visibility: hidden; translate: 0 calc(var(--u) * -8); transition: opacity .14s, translate .2s, visibility 0s .2s; }
+.pod.open:not(.leaving) .music, .pod.leaving.open .words { opacity: 1; visibility: visible; translate: 0; transition: opacity .2s .06s, translate .3s cubic-bezier(.2, 1, .4, 1) .06s; }
+.music > :not(.two) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(var(--u) * 15); transition: opacity .16s; }
+.music > b { text-align: right; font-weight: 640; }
+.music > small { color: #b4b4b4; }
+.pod .two { display: flex; align-items: center; gap: calc(var(--u) * 6); }
+.pod-play svg { width: calc(var(--u) * 25); height: calc(var(--u) * 25); }
+.words { gap: calc(var(--u) * 26); }
+.word { color: #d6d6d6; white-space: nowrap; text-decoration: underline transparent calc(var(--u) * 1.5); text-underline-offset: .2em; transition: color .2s, text-decoration-color .2s; }
+.music .word { text-align: left; text-decoration-color: rgb(255 255 255 / .35); }
+.word:hover { color: #fff; text-decoration-color: #fff; }
+.pod .pill { height: calc(var(--u) * 28); padding: 0 calc(var(--u) * 14); border-radius: calc(var(--u) * 14); background: #262626; font-weight: 600; white-space: nowrap; flex: none; transition: background .2s, transform .28s var(--swell); }
 .pod .pill:hover { background: #3a3a3a; transform: scale(1.04); }
+.sorry { flex: none; margin: 0 -50%; width: 200%; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 16); opacity: 0; }
+.pod.open .sorry { opacity: 1; }
 
-/* Three either side of the music. Pointed at, each says how it stands in place of its name. */
-.pod-side { display: flex; }
-.pod .round { width: calc(var(--u) * 71); display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 3); font-size: calc(var(--u) * 13.5); line-height: calc(var(--u) * 16); white-space: nowrap; color: #dcdcdc; }
-.pod .round:hover { color: #fff; }
-.pod .round:first-child:nth-last-child(3) { width: max-content; margin-right: calc(var(--u) * 14); }
-.pod .round small { display: none; max-width: calc(100% + var(--u) * 14); margin-inline: calc(var(--u) * -7); overflow: hidden; text-overflow: ellipsis; font-size: inherit; }
-.pod .round:is(:hover, :focus-visible):has(small:not(:empty)) small { display: block; }
-.pod .round:is(:hover, :focus-visible):has(small:not(:empty)) span:not(.ball) { display: none; }
-
-/* Leaving, in plain words. */
-.pod-power { display: grid; gap: calc(var(--u) * 8); justify-items: start; }
-.pod-end { justify-items: end; }
-.pod-word { line-height: calc(var(--u) * 18); color: #c4c4c4; white-space: nowrap; text-decoration: underline transparent calc(var(--u) * 1.5); text-underline-offset: .2em; }
-.pod .pod-word { transition: color .2s, text-decoration-color .2s; }
-.pod-word:hover { color: #fff; text-decoration-color: #fff; }
-.pod-half:has(> .pod-side[hidden]) { gap: calc(var(--u) * 40); justify-content: flex-start; }
-.sorry + .pod-half:has(> .pod-side[hidden]) { justify-content: flex-end; }
-.pod .sorry { flex: none; display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 18); height: calc(var(--u) * 48); }
-
-.pod .asking-first { position: absolute; inset: calc(var(--u) * 20) calc(var(--u) * 40) 0; display: grid; grid-template-columns: minmax(0, max-content) max-content; align-content: center; justify-content: center; column-gap: calc(var(--u) * 34); visibility: hidden; opacity: 0; transition: opacity .2s, visibility 0s .2s; }
+.asking-first { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, max-content) max-content; align-content: center; justify-content: center; column-gap: calc(var(--u) * 28); visibility: hidden; opacity: 0; transition: opacity .2s, visibility 0s .2s; }
 .pod.asks .asking-first { visibility: visible; opacity: 1; transition: opacity .2s .08s; }
-.pod h3 { margin: 0; font-size: calc(var(--u) * 20); font-weight: 640; font-stretch: 108%; line-height: 1.2; }
-.pod .asking-first p { grid-row: 2; max-width: calc(var(--u) * 610); color: #d6d6d6; font-size: calc(var(--u) * 14.5); line-height: 1.3; text-wrap: balance; }
-.pod .asking-first .two { grid-area: 1 / 2 / 3; align-self: center; gap: calc(var(--u) * 10); }
+.pod h3 { font-size: calc(var(--u) * 19); font-weight: 640; font-stretch: 108%; line-height: 1.2; }
+.asking-first p { grid-row: 2; color: #d6d6d6; font-size: calc(var(--u) * 14.5); line-height: 1.3; text-wrap: pretty; }
+.asking-first .two { grid-area: 1 / 2 / 3; gap: calc(var(--u) * 10); }
 .pod .asking-first .two button { height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 17); border-radius: calc(var(--u) * 17); }
-.pod-under { filter: opacity(0); }
-body:has(.pod.open) .sample { visibility: hidden; }

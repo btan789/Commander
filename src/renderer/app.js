@@ -30,6 +30,7 @@ let pos = 0; // which item is at the top of the open area
 let p = 0; // 0 home, 1 inside
 let q = 0; // 0 loop, 1 page
 let reveal = still.matches ? 1 : 0;
+let parted = 0; // 1 while the controls are open
 let asking = 0; // 1 while the middle has opened up to show what a search found
 let hot = null;
 let list = [];
@@ -83,19 +84,20 @@ document.documentElement.addEventListener('pointerleave', () => here?.point?.(nu
 
 const fold = (t) => Math.min(1, Math.max(0, t));
 // Whether anything travels, or only brightens where it is.
-const stir = () => { const n = [...running.keys()], moving = lean !== 0 || n.some((k) => k !== 'pulse' && k !== 'lines' && !k.startsWith('heat ')); return { moving, warming: !moving && n.length > 0 }; };
+const stir = () => { const n = [...running.keys()], moving = lean !== 0 || n.some((k) => k !== 'pulse' && k !== 'pod' && k !== 'lines' && !k.startsWith('heat ')); return { moving, warming: !moving && n.length > 0 }; };
 function draw() {
   const turned = turn + lean, still_ = 1 - fold(Math.abs(turn) * 5), n = list.length; // type at home gives way as soon as it turns
   const homeA = fold(1 - p * 2.6), innerA = fold((p - 0.3) / 0.4); // one hands over to the other: there is always something to read
   const placed = list.map((it, i) => ({ ...it, off: offset(i, pos + (here ? lean : 0), n), glow: it.glow ?? (it.bright ? 1.1 : 0.4) })).filter((it) => Math.abs(it.off) < 5);
   const angle = swing(home.stops(), here ? turn : turned), names = homeA && turn !== 0 ? home.names(g, angle) : [];
   if (p) placeItems(placed, n);
-  const pod = { x: g.pod.cx - g.pod.w / 2, y: g.pod.cy - g.pod.h / 2, w: g.pod.w, h: g.pod.h, hold: 1 };
+  const { pod, u } = g, near = (by, hold) => ({ x: pod.cx - pod.w / 2 - by * u, y: pod.cy - pod.h / 2 - (by / 9) * u, w: pod.w + 2 * by * u, h: pod.h + by * u, hold });
   // The middle is always true black: more of it while a search or an area is open.
   const tall = 110 + 150 * asking, wide = 160 + 85 * asking, middle = { x: g.cx - wide * g.u, y: g.cy - tall * g.u, w: 2 * wide * g.u, h: (tall + 110) * g.u, hold: homeA };
   if (p > 0.5) Object.assign(middle, { x: g.cx - 205 * g.u, y: g.loop.cy - 180 * g.u, w: 410 * g.u, h: 370 * g.u, hold: innerA });
   const told = { x: g.cx - 150 * g.u, y: g.cy + 118 * g.u, w: 300 * g.u, h: 30 * g.u, hold: home.labels.get(hot) ? homeA : 0 };
-  const boxes = [pod, middle, told, ...(sample ? [sample] : []), ...names.map((b) => ({ ...b, hold: homeA * (1 - still_) })),
+  // The dust thins out round the controls as they unfold, more the nearer it is, so nothing is cut out of it.
+  const boxes = [near(0, 1), ...[75, 105, 135].map((by) => near(by, 0.5 * parted)), middle, told, ...(sample ? [sample] : []), ...names.map((b) => ({ ...b, hold: homeA * (1 - still_) })),
     ...(p < 1 ? home.boxes().map((b) => ({ ...b, hold: homeA * still_ * (1 - asking) })) : []), ...(p ? innerBoxes(placed, n).map((b) => ({ ...b, hold: b.hold * innerA })) : [])];
   const ring = p ? room?.ring?.(g) : null; // some areas have a second ring, round what is read
   if (ring) boxes.push(...ring.boxes.map((b) => ({ ...b, hold: innerA })));
@@ -176,7 +178,7 @@ const pages = h('div', { class: 'pages' });
 const around = h('div', { class: 'around' }), over = h('div', { class: 'over' });
 const bar = h('div', { class: 'bar' }); // under a page: whatever the open system puts there
 innerEl.append(centre, place, where, bar, homeBtn, around, over, pages); // pages last, so Tab reaches everything else before going into one
-const controls = createControls();
+const controls = createControls({ opened: (on) => animate('pod', parted, on ? 1 : 0, on ? 360 : 260, (v) => { parted = v; }) });
 $('controls').append(controls.el);
 
 const stars = new Map();
@@ -516,14 +518,10 @@ setInterval(() => { if (!document.hidden) { tick(); if (!here && !running.size) 
 
 let dpr = 1;
 function size() {
-  dpr = devicePixelRatio || 1; sky.size(g, dpr); placeControls();
+  dpr = devicePixelRatio || 1; sky.size(g, dpr);
+  for (const x of [$('controls'), overlay]) x.style.setProperty('--u', `${g.u}px`);
   const b = document.querySelector('.sample')?.getBoundingClientRect();
   if (b) sample = { x: b.x, y: b.y, w: b.width, h: b.height, hold: 1 };
-}
-function placeControls() {
-  const { pod, u } = g, el = $('controls');
-  for (const x of [el, overlay]) x.style.setProperty('--u', `${u}px`);
-  Object.assign(el.style, { left: `${pod.cx}px`, top: `${pod.cy + pod.h / 2}px` });
 }
 
 const boot = await call('boot');

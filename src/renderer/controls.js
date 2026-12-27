@@ -1,6 +1,6 @@
 // Sound, Wi-Fi, screen and power in one place: below the middle, whatever else is open.
-// It is a small horizon of its own: one arc of light, lit as far as the volume goes, which can be dragged as it is.
-// Pressed, the same horizon widens and everything else comes up under it, too low to cover the way home.
+// It is a small system of its own: one arc of light, lit as far as the volume goes, which can be dragged as it is.
+// Rested on, everything else unfolds from the ends of that arc. What was there already stays exactly where it was.
 import { h } from './util.js';
 import { state, call, act, changed, toast } from './state.js';
 
@@ -16,6 +16,7 @@ const DRAWN = {
   dim: ['M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6z', 'M12 4h.01M12 20h.01M4 12h.01M20 12h.01M6.4 6.4h.01M17.6 17.6h.01M6.4 17.6h.01M17.6 6.4h.01'],
   play: ['M8 5.2v13.6L19 12z'], pause: ['M7.5 5.5h2.6v13H7.5zM13.9 5.5h2.6v13h-2.6z'],
   next: ['M5.5 6.2v11.6L14 12zM16.4 6.2h1.8v11.6h-1.8z'], back: ['M18.5 6.2v11.6L10 12zM5.8 6.2h1.8v11.6H5.8z'],
+  power: ['M12 3.6v8.2', 'M7.4 6.6a7.6 7.6 0 1 0 9.2 0'],
   shell: ['M5 7h11.6a2.6 2.6 0 0 1 2.6 2.6v4.8a2.6 2.6 0 0 1-2.6 2.6H5a2.6 2.6 0 0 1-2.6-2.6V9.6A2.6 2.6 0 0 1 5 7z', 'M21.8 10.6v2.8'], charge: ['M4.8 9.4h12v5.2h-12z'], bolt: ['M11.9 8.1L7.6 12.5h3l-.9 3.4 4.3-4.4h-3z'],
 };
 const SOLID = /speaker|half|play|pause|next|back|charge|bolt/;
@@ -64,24 +65,25 @@ export function latest(send, done) {
 
 // Drawn in a box 1 by 1 that is stretched to size: from one foot to the other, highest in the middle.
 const rise = (x) => (1 - 2 * x) ** 2;
-const FLAT = 0.03; // how high the arc is for its width, open or not
+const FLAT = 0.045; // how high the arc is for its width
 const lengths = [0];
 for (let i = 1; i <= 200; i++) lengths.push(lengths[i - 1] + Math.hypot(1 / 200, (rise(i / 200) - rise((i - 1) / 200)) * FLAT));
 // How much of the arc's length lies before x, and the other way round, so what is lit is truly that share of it.
 export function lengthTo(x) { const at = Math.min(1, Math.max(0, x)) * 200, i = Math.min(199, Math.floor(at)); return (lengths[i] + (lengths[i + 1] - lengths[i]) * (at - i)) / lengths[200]; }
 export function reach(share) { let a = 0, b = 1; for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (lengthTo(m) < share) a = m; else b = m; } return (a + b) / 2; }
-// The stars that gather along the part that is lit.
-const DUST = (() => {
-  let seed = 7;
-  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-  return Array.from({ length: 520 }, () => { const x = rand(); return [x, rise(x) - rand() ** 3 * 0.18]; }).sort((a, b) => a[0] - b[0]);
-})();
 
 const FRESH = 5000; // how often it looks while it's open
+const REST = 150; // ms the pointer is still before it opens, so one passing through opens nothing
+const LINGER = 600; // ms the pointer has been gone before it closes
+const SETTLE = 400; // ms after it opens in which a press was still meant to open it, not for what has just appeared
 
-export function createControls() {
-  let open = false, dragging = false, question = null;
+// opened: told when it opens and closes, so the galaxy can make room.
+export function createControls({ opened = () => {} } = {}) {
+  let open = false, dragging = false, question = null, leaving = false;
   let looking, before = null;
+  let held = false; // opened by a press or the keyboard, so it stays until it's dismissed
+  let spent = false; // closed under the pointer, which has to leave before it opens anything again
+  let timer = 0, since = 0;
 
   /* ---------- what to show: the Mac's own reading, with whatever was just asked for on top ---------- */
 
@@ -150,6 +152,7 @@ export function createControls() {
     render();
     q.from?.focus({ preventScroll: true });
     if (ok) q.run();
+    gone();
   }
   const title = h('h3', { id: 'pod-ask' }), text = h('p', { id: 'pod-why' });
   const yes = h('button', { class: 'main', onclick: () => answer(true) }), no = h('button', { class: 'pill', onclick: () => answer(false) });
@@ -157,17 +160,16 @@ export function createControls() {
 
   /* ---------- the parts ---------- */
 
-  const button = (cls, label, onclick, ...kids) => h('button', { class: cls, 'aria-label': label, title: label, onclick }, kids);
+  const button = (cls, label, onclick, ...kids) => h('button', { class: cls, 'aria-label': label, onclick }, kids);
 
-  const song = h('b'), by = h('small', { class: 'pod-by' });
+  const song = h('b'), by = h('small');
   const back = button('ball', 'Previous song', () => tune('back'), icon('back')), next = button('ball', 'Next song', () => tune('next'), icon('next'));
   const play = button('ball pod-play', 'Play', () => tune('toggle'));
-  const meet = h('button', { class: 'pill', onclick: () => { const m = now().music; if (m) tune('look'); else act('openApp', '/System/Applications/Music.app'); } });
-  const music = h('div', { class: 'music' }, h('p', { class: 'song' }, song, ' ', by), h('div', { class: 'two' }, meet, back, play, next));
+  const meet = h('button', { class: 'word', onclick: () => { const m = now().music; if (m) tune('look'); else act('openApp', '/System/Applications/Music.app'); } });
+  // The song on one side, whose it is on the other, and what moves it always in the middle.
+  const music = h('div', { class: 'pod-foot music', role: 'group', 'aria-label': 'Music' }, song, h('div', { class: 'two' }, back, play, next), by, meet);
 
   const silence = () => { const v = now().volume; if (v) volume({ ...v, muted: !v.muted }); };
-  const mute = button('pod-mute', 'Mute', silence);
-  const heard = h('span', { 'aria-hidden': 'true' });
   const slider = h('input', { type: 'range', min: '0', max: '100', 'aria-label': 'Volume',
     oninput: () => volume({ level: Number(slider.value), muted: false }),
     onkeydown: (e) => {
@@ -178,10 +180,10 @@ export function createControls() {
     } });
   const curve = (cls, d = '') => { const p = document.createElementNS(SVG, 'path'); p.setAttribute('class', cls); if (d) p.setAttribute('d', d); return p; };
   const drawing = (box, ...paths) => { const svg = document.createElementNS(SVG, 'svg'); svg.setAttribute('viewBox', box); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('aria-hidden', 'true'); svg.append(...paths); return svg; };
-  const ground = drawing('0 0 100 100', curve('pod-ground', 'M0 34Q50 -24 100 34V100H0Z'));
-  const WHOLE = 'M0 1Q.5 -1 1 1', lit = curve('pod-lit'), dust = curve('pod-dust'), grab = curve('pod-grab', WHOLE);
+  // It is held by the space above it as well, as what is under it can be pressed.
+  const WHOLE = 'M0 1Q.5 -1 1 1', lit = curve('pod-lit'), grab = curve('pod-grab', 'M0 .5Q.5 -1.5 1 .5');
   const tip = h('i', { 'aria-hidden': 'true' });
-  const rim = h('div', { class: 'pod-rim' }, drawing('0 0 1 1', curve('pod-track', WHOLE), dust, lit, grab), tip);
+  const rim = h('div', { class: 'pod-rim' }, drawing('0 0 1 1', curve('pod-track', WHOLE), lit, grab), tip);
   const aim = (e) => { const b = rim.getBoundingClientRect(); volume({ level: Math.round(100 * lengthTo((e.clientX - b.x) / b.width)), muted: false }); };
   grab.addEventListener('pointerdown', (e) => { if (e.button || !now().volume) return; dragging = true; grab.setPointerCapture(e.pointerId); aim(e); });
   grab.addEventListener('pointermove', (e) => { if (dragging) aim(e); });
@@ -196,66 +198,90 @@ export function createControls() {
     if (by) volume({ level: Math.max(0, Math.min(100, v.level + by)), muted: false });
   }
 
-  function round(label, onclick, ...drawn) {
-    const note = h('small'), b = h('button', { class: 'round', title: label, onclick }, h('span', { class: 'ball' }, icon(...drawn)), h('span', {}, label), note);
-    return { b, set(on, line) {
-      if (on == null) b.removeAttribute('aria-pressed'); else b.setAttribute('aria-pressed', String(on));
-      say(note, line || ''); b.title = line ? `${label}: ${line}` : label;
+  // Something to press, or only to read, with its name along the bottom while it's pointed at.
+  function part(cls, label, onclick, ...kids) {
+    const line = h('span'), name = h('small', { class: 'pod-name', 'aria-hidden': 'true' }, h('b', {}, label), ' ', line);
+    const at = h(onclick ? 'button' : 'span', { class: cls, role: onclick ? null : 'img', 'aria-label': label, onclick }, kids, name);
+    return { at, set(on, words = '', as = label) {
+      if (on == null) at.removeAttribute('aria-pressed'); else at.setAttribute('aria-pressed', String(on));
+      say(name.firstChild, as); say(line, words);
+      at.setAttribute('aria-label', [as, words].filter(Boolean).join(', '));
     } };
   }
-  const air = round('Wi-Fi', () => wifi(!now().wifi), 'wifi');
-  const tooth = round('Bluetooth', switchBluetooth, 'bluetooth');
-  const shade = round('Dark mode', () => does.dark(), 'shade', 'half');
-  const hush = round('Do Not Disturb', focus, 'moon');
-  const dimmer = round('Dimmer', () => quietly('brightness', -1), 'dim'), brighter = round('Brighter', () => quietly('brightness', 1), 'sun');
-  // What the Mac is joined to on one side of the music, and its screen on the other.
-  const joined = h('div', { class: 'pod-side' }, hush.b, tooth.b, air.b), screen = h('div', { class: 'pod-side', role: 'group', 'aria-label': 'Screen' }, shade.b, dimmer.b, brighter.b);
+  const ball = (...drawn) => h('span', { class: 'ball' }, icon(...drawn));
+  // Out from the ends of the arc, on the curve it would take: x from the middle, and lower the further out.
+  function moon(x, label, onclick, ...drawn) {
+    const p = part(`moon${x < 0 ? ' left' : ''}`, label, onclick, ball(...drawn)), out = Math.abs(x) - 134;
+    for (const [k, v] of Object.entries({ x, y: 49 - 12 * (out / 78) ** 1.5, from: 100 * Math.sign(x) - x, after: out / 39 })) p.at.style.setProperty(`--${k}`, v);
+    return p;
+  }
+  const speaker = h('span', { class: 'ball' }), level = h('span', { class: 'level' }), air = h('span', { class: 'ball' });
+  const mute = part('bit left', 'Mute', silence, speaker, level);
+  const cell = h('span', { class: 'bit' }), charge = part('bit', 'Battery', null, cell);
+  const wave = part('bit', 'Wi-Fi', () => wifi(!now().wifi), air);
+  const tooth = moon(134, 'Bluetooth', switchBluetooth, 'bluetooth');
+  const hush = moon(173, 'Do Not Disturb', focus, 'moon');
+  const power = moon(212, 'Power', (e) => { leaving = !leaving; render(); if (!e.detail) (leaving ? words.firstChild : power.at).focus({ preventScroll: true }); }, 'power');
+  const shade = moon(-134, 'Dark mode', () => does.dark(), 'shade', 'half');
+  const brighter = moon(-173, 'Brighter', () => does.brighter(), 'sun'), dimmer = moon(-212, 'Dimmer', () => does.dimmer(), 'dim');
 
-  const off = (what, name) => () => ask({ title: `${what} this Mac?`, text: 'Your apps will be asked to close first, so you can save what’s open.', yes: what, run: () => { show(false); quietly(name); } });
-  const word = (name, onclick) => h('button', { class: 'pod-word', onclick }, name);
+  const off = (what, name) => () => ask({ title: `${what} this Mac?`, text: 'Your apps close first, and ask you to save what’s open.', yes: what, run: () => { show(false); quietly(name); } });
   // What a search for one of these does. Leaving always asks first.
   const does = { sleep: () => { show(false); quietly('sleep'); }, lock: () => { show(false); quietly('lock'); }, restart: off('Restart', 'restart'), shutDown: off('Shut down', 'shutDown'),
-    wifi: () => wifi(!now().wifi), bluetooth: switchBluetooth, mute: silence, focus, dark: () => dark(!now().dark), dimmer: () => quietly('brightness', -1), brighter: () => quietly('brightness', 1), open: () => show(true) };
-  const rest = h('div', { class: 'pod-power' }, word('Sleep', does.sleep), word('Lock', does.lock));
-  const end = h('div', { class: 'pod-power pod-end' }, word('Restart', does.restart), word('Shut down', does.shutDown));
+    wifi: () => wifi(!now().wifi), bluetooth: switchBluetooth, mute: silence, focus, dark: () => dark(!now().dark), dimmer: () => quietly('brightness', -1), brighter: () => quietly('brightness', 1), open: () => hold() };
+  // The ways of leaving stand behind one mark, and take the place of the music when it's pressed.
+  const words = h('div', { class: 'pod-foot words', id: 'pod-words' }, [['Sleep', does.sleep], ['Lock', does.lock], ['Restart', does.restart], ['Shut down', does.shutDown]].map(([name, onclick]) => h('button', { class: 'word', onclick }, name)));
+  power.at.setAttribute('aria-controls', 'pod-words');
   const again = h('button', { class: 'pill', onclick: async () => { again.disabled = true; await quietly('refresh', 'system'); again.disabled = false; } }, 'Try again');
   const why = h('p'), sorry = h('div', { class: 'sorry' }, why, again);
-  const sound = h('div', { class: 'pod-foot' }, mute, heard), cell = h('span', { class: 'bit' }), left = h('small'), power = h('div', { class: 'pod-foot pod-cell' }, cell, left);
 
-  const all = h('div', { class: 'all' }, slider, h('div', { class: 'pod-half' }, sound, rest, joined), music, sorry, h('div', { class: 'pod-half' }, screen, end, power));
+  // In the order they matter, which is the order the keyboard goes through them.
+  const all = h('div', { class: 'all' }, slider, mute.at, music, charge.at, wave.at, sorry, tooth.at, hush.at, shade.at, brighter.at, dimmer.at, power.at, words);
   const panel = h('div', { class: 'panel', id: 'pod-panel', inert: true }, all, asking);
-
-  const level = h('span');
-  const loud = h('span', { class: 'bit' }), wave = h('span', { class: 'bit' }), charge = h('span', { class: 'bit' }), name = h('span', { class: 'bit' }, 'Controls');
+  // Closed it is one button, over what can be read of it.
   const glance = h('button', { class: 'glance', 'data-key': 'pod', 'aria-controls': 'pod-panel', 'aria-expanded': 'false',
     onmousedown: (e) => e.preventDefault(), // what had the keyboard keeps it
-    onclick: (e) => { show(true); if (!e.detail) (slider.disabled ? again : slider).focus({ preventScroll: true }); } }, name, loud, wave, charge);
-  const el = h('div', { class: 'pod' }, ground, rim, glance, panel);
+    onclick: (e) => { hold(); if (!e.detail) (slider.disabled ? again : slider).focus({ preventScroll: true }); } });
+  const el = h('div', { class: 'pod' }, panel, rim, glance);
 
   /* ---------- opening and closing ---------- */
 
   function look() { if (!document.hidden) call('refresh', 'system').catch(() => {}); }
   function show(on) {
     if (!on && !open) return;
+    clearTimeout(timer);
+    const inside = panel.contains(document.activeElement);
     if (on !== open) {
       open = on;
+      opened(on);
       clearInterval(looking);
       if (on) {
         before = document.activeElement;
+        since = performance.now();
         look();
         looking = setInterval(look, FRESH);
       } else {
-        question = null;
-        // Give the keyboard back to whatever had it.
-        if (panel.contains(document.activeElement)) (before?.isConnected ? before : glance).focus({ preventScroll: true });
+        question = null; held = leaving = false; spent = el.matches(':hover');
       }
     }
     render();
+    if (!on && inside) (before?.isConnected ? before : glance).focus({ preventScroll: true }); // the keyboard goes back to what had it
   }
+  function hold() { held = true; show(true); }
+  const later = (ms, go) => { clearTimeout(timer); timer = setTimeout(go, ms); };
+  const gone = () => { if (open && !held && !question && !dragging && !el.matches(':hover')) later(LINGER, () => show(false)); };
+  el.addEventListener('pointermove', (e) => { if (open) clearTimeout(timer); else if (!spent && !e.buttons) later(REST, () => show(true)); });
+  el.addEventListener('pointerleave', () => { spent = false; clearTimeout(timer); gone(); });
+  el.addEventListener('pointerdown', () => { if (!open) clearTimeout(timer); });
+  el.addEventListener('click', (e) => {
+    if (!e.detail || !open || performance.now() - since > SETTLE) return;
+    e.stopPropagation();
+    held = true;
+  }, true);
   el.addEventListener('focusout', (e) => { if (open && !question && e.relatedTarget && !el.contains(e.relatedTarget)) show(false); });
   // The arrow keys belong to what's in here while it has the keyboard, not to the orbit.
-  el.addEventListener('keydown', (e) => { if (open && /^Arrow/.test(e.key)) e.stopPropagation(); });
-  const drop = () => { dragging = false; };
+  el.addEventListener('keydown', (e) => { if (!open) return; held = true; if (/^Arrow/.test(e.key)) e.stopPropagation(); });
+  const drop = () => { if (dragging) { dragging = false; gone(); } };
   addEventListener('pointerup', drop);
   addEventListener('pointercancel', drop);
   addEventListener('pointerdown', (e) => { if (open && !el.contains(e.target)) show(false); }, true);
@@ -263,7 +289,7 @@ export function createControls() {
     if (!open || e.key !== 'Escape') return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (question) answer(false); else show(false);
+    if (question) answer(false); else if (leaving) power.at.click(); else show(false);
   }, true);
 
   /* ---------- drawing: everything is made once and only changed here ---------- */
@@ -274,70 +300,56 @@ export function createControls() {
 
   function render() {
     const s = now(), v = s.volume, b = s.battery, m = s.music;
-    const nothing = !state.system;
+    const nothing = !state.system, heard = !v ? 'none' : v.muted || !v.level ? 'silent' : v.level < 50 ? 'wave1' : 'wave2';
 
-    loud.hidden = !v; wave.hidden = s.wifi == null; charge.hidden = power.hidden = !b; name.hidden = [v, b, s.wifi != null].filter(Boolean).length > 1;
-    const drawnLoud = !v ? '' : v.muted || !v.level ? 'silent' : v.level < 50 ? 'wave1' : 'both';
-    redraw(loud, drawnLoud, () => [icon('speaker', ...(drawnLoud === 'both' ? ['wave1', 'wave2'] : drawnLoud ? [drawnLoud] : [])), level]);
+    redraw(speaker, heard, () => icon('speaker', ...{ none: [], silent: ['silent'], wave1: ['wave1'], wave2: ['wave1', 'wave2'] }[heard]));
     say(level, !v ? '' : v.muted ? 'Muted' : `${v.level}%`);
-    redraw(wave, String(s.wifi && (s.network?.up ? 'up' : 'on')), () => icon('wifi', ...(s.wifi ? [] : ['gap', 'slash'])));
-    wave.classList.toggle('faint', !!s.wifi && !s.network?.up);
-    if (b) for (const at of [charge, cell]) {
-      redraw(at, String(b.charging), () => [icon('shell', b.charging ? 'bolt' : 'charge'), h('span')]);
-      if (!b.charging) at.querySelector('.i-charge').style.transform = `scaleX(${Math.max(0.06, b.percent / 100)})`;
-      say(at.lastChild, `${b.percent}%`);
-    }
-    say(left, batteryLine(b));
-    glance.setAttribute('aria-label', ['Controls', v && (v.muted ? 'Sound is off' : `Volume ${v.level}%`), s.wifi != null && `Wi-Fi ${wifiLine(s).toLowerCase() === 'off' ? 'off' : 'on'}`, b && `Battery ${b.percent}%`].filter(Boolean).join('. '));
-
-    say(song, !m ? 'Nothing playing' : m.ready ? m.title || m.app : `${m.app} is open`);
-    say(by, m?.ready ? (m.title ? m.artist || m.app : 'Nothing playing') : '');
-    song.parentNode.title = m?.ready ? [m.title, m.artist].filter(Boolean).join(', ') : m ? 'macOS will ask you once' : '';
-    meet.hidden = !!m?.ready; say(meet, m ? 'Show what’s playing' : 'Open Music');
-    for (const x of [back, play, next]) x.hidden = !m?.ready;
-    redraw(play, String(!!m?.playing), () => icon(m?.playing ? 'pause' : 'play'));
-    play.setAttribute('aria-label', m?.playing ? 'Pause' : 'Play'); play.title = m?.playing ? 'Pause' : 'Play';
-
-    redraw(mute, drawnLoud, () => icon('speaker', ...(drawnLoud === 'both' ? ['wave1', 'wave2'] : drawnLoud ? [drawnLoud] : [])));
-    mute.setAttribute('aria-pressed', String(!!v?.muted)); mute.disabled = !v;
-    say(heard, !v ? 'Set on speaker' : v.muted ? 'Muted' : `${v.level}%`);
+    mute.set(null, v ? '' : 'Set on speaker', !v ? 'Volume' : v.muted ? 'Unmute' : 'Mute');
+    mute.at.classList.toggle('dim', !v); mute.at.ariaDisabled = v ? null : 'true';
     rim.classList.toggle('muted', !v || v.muted); slider.disabled = !v; tip.hidden = !v;
     const x = v ? reach(v.level / 100) : 0;
     lit.setAttribute('d', `M0 1Q${x / 2} ${1 - 2 * x} ${x} ${rise(x)}`);
-    dust.setAttribute('d', DUST.filter(([at]) => at < x).map(([a, b]) => `M${a.toFixed(4)} ${b.toFixed(4)}h0`).join(''));
     Object.assign(tip.style, { left: `${x * 100}%`, top: `${rise(x) * 100}%` });
     if (v) {
       if (Number(slider.value) !== v.level) slider.value = v.level;
       slider.setAttribute('aria-valuetext', v.muted ? `${v.level}%, muted` : `${v.level}%`);
     }
-    air.b.hidden = s.wifi == null; air.set(!!s.wifi, wifiLine(s));
-    tooth.b.hidden = s.bluetooth === null; tooth.b.disabled = !s.bluetooth;
+
+    say(song, !m ? 'Nothing playing' : !m.ready ? `${m.app} is open` : m.title || 'Nothing playing');
+    say(by, m?.ready ? m.artist || m.app : '');
+    song.title = m?.title || ''; by.title = by.textContent;
+    meet.hidden = !!m?.ready; say(meet, m ? 'Show what’s playing' : 'Open Music'); meet.title = m && !m.ready ? 'macOS will ask you once' : '';
+    by.hidden = back.parentNode.hidden = !m?.ready;
+    redraw(play, String(!!m?.playing), () => icon(m?.playing ? 'pause' : 'play'));
+    play.setAttribute('aria-label', m?.playing ? 'Pause' : 'Play');
+
+    redraw(air, String(s.wifi && (s.network?.up ? 'up' : 'on')), () => icon('wifi', ...(s.wifi ? [] : ['gap', 'slash'])));
+    air.classList.toggle('faint', !!s.wifi && !s.network?.up);
+    wave.set(!!s.wifi, wifiLine(s));
+    if (b) {
+      redraw(cell, String(b.charging), () => [icon('shell', b.charging ? 'bolt' : 'charge'), h('span')]);
+      if (!b.charging) cell.querySelector('.i-charge').style.transform = `scaleX(${Math.max(0.06, b.percent / 100)})`;
+      say(cell.lastChild, `${b.percent}%`);
+      charge.set(null, batteryLine(b) || `${b.percent}%`);
+    }
+    glance.setAttribute('aria-label', ['Controls', v && (v.muted ? 'Sound is off' : `Volume ${v.level}%`), s.wifi != null && `Wi-Fi ${s.wifi ? 'on' : 'off'}`, b && `Battery ${b.percent}%`].filter(Boolean).join('. '));
+
+    tooth.at.disabled = !s.bluetooth;
     tooth.set(!!s.bluetooth?.on, asked.has('bluetooth') ? 'Switching…' : bluetoothLine(s.bluetooth));
-    if (s.bluetooth?.connected.length) tooth.b.title = s.bluetooth.connected.map((d) => d.name).join(', ');
-    shade.set(!!s.dark); hush.set(s.focus);
+    shade.set(!!s.dark, s.dark ? 'On' : 'Off');
+    hush.set(s.focus, s.focus == null ? '' : s.focus ? 'On' : 'Off');
 
     // What can't be read can't be shown, but the Mac can still be put to sleep.
-    sorry.hidden = !nothing; again.hidden = !state.errors.system; say(why, nothing ? state.errors.system?.message || 'Checking your Mac…' : '');
-    for (const x of [slider, sound, music, joined, screen]) x.hidden = nothing;
-    shape();
-  }
+    say(why, nothing ? state.errors.system?.message || 'Checking your Mac…' : '');
+    sorry.hidden = !nothing; again.hidden = !state.errors.system; say(glance, nothing ? 'Controls' : '');
+    for (const x of [slider, mute.at, music, power.at, shade.at, dimmer.at, brighter.at, hush.at]) x.hidden = nothing;
+    charge.at.hidden = !b; wave.at.hidden = s.wifi == null; tooth.at.hidden = nothing || s.bluetooth === null;
 
-  // What's written where the horizon rises goes out while it stands there: the lines under a name, but not the name.
-  function clear() {
-    const { left: from, right: to, bottom: foot } = el.getBoundingClientRect(), high = panel.offsetHeight * 1.1;
-    for (const at of document.querySelectorAll('.system > *, #inner :is(.star small, .apps-few)')) {
-      const b = open && at.getBoundingClientRect();
-      at.classList.toggle('pod-under', open && b.bottom > foot - high && b.right > from && b.left < to);
-    }
-  }
-  function shape() {
-    clear();
+    const out = leaving || nothing;
+    music.inert = out; words.inert = !out; power.at.ariaExpanded = String(out);
     glance.setAttribute('aria-expanded', String(open));
-    el.classList.toggle('open', open);
-    el.classList.toggle('asks', !!question);
-    panel.inert = !open;
-    all.inert = !!question; asking.inert = !question;
-    el.style.width = open ? '' : `${glance.offsetWidth}px`;
+    for (const [name, on] of Object.entries({ open, asks: question, leaving: out })) el.classList.toggle(name, !!on);
+    panel.inert = !open; all.inert = !!question; asking.inert = !question;
   }
 
   return { el, render, show, nudge, run: (what) => does[what]() };
