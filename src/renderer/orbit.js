@@ -18,7 +18,7 @@ export function geometry(W, H) {
     loop: { cy: cy - 12 * u, rx: LOOP_SIZE.rx * u, ry: LOOP_SIZE.ry * u },
     page: wider(Math.min(W * 0.3, W / 2 - 256 * u), top, foot, u, W),
     // The controls: always here, whatever is open.
-    pod: { cx, cy: H - 32 * u, w: 250 * u, h: 36 * u },
+    pod: { cx, cy: H - 38 * u, w: 230 * u, h: 76 * u },
   };
 }
 
