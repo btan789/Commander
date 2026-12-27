@@ -209,21 +209,23 @@ export function createControls({ opened = () => {} } = {}) {
     } };
   }
   const ball = (...drawn) => h('span', { class: 'ball' }, icon(...drawn));
-  // Out from the ends of the arc, on the curve it would take: x from the middle, and lower the further out.
+  // Out from the ends of the arc: x from the middle.
   function moon(x, label, onclick, ...drawn) {
-    const p = part(`moon${x < 0 ? ' left' : ''}`, label, onclick, ball(...drawn)), out = Math.abs(x) - 134;
-    for (const [k, v] of Object.entries({ x, y: 49 - 12 * (out / 78) ** 1.5, from: 100 * Math.sign(x) - x, after: out / 39 })) p.at.style.setProperty(`--${k}`, v);
+    const p = part(`moon${x < 0 ? ' left' : ''}`, label, onclick, ball(...drawn));
+    for (const [k, v] of Object.entries({ x, from: 100 * Math.sign(x) - x, after: Math.abs(x) / 40 - 3.3 })) p.at.style.setProperty(`--${k}`, v);
     return p;
   }
   const speaker = h('span', { class: 'ball' }), level = h('span', { class: 'level' }), air = h('span', { class: 'ball' });
   const mute = part('bit left', 'Mute', silence, speaker, level);
   const cell = h('span', { class: 'bit' }), charge = part('bit', 'Battery', null, cell);
-  const wave = part('bit', 'Wi-Fi', () => wifi(!now().wifi), air);
-  const tooth = moon(134, 'Bluetooth', switchBluetooth, 'bluetooth');
-  const hush = moon(173, 'Do Not Disturb', focus, 'moon');
+  const wave = part('bit right', 'Wi-Fi', () => wifi(!now().wifi), air);
+  // It is what the pointer finds first, so it says no more until it's pointed at anew: what is playing comes before that.
+  charge.at.addEventListener('pointerenter', () => charge.at.classList.toggle('first', performance.now() - since < SETTLE));
+  const tooth = moon(132, 'Bluetooth', switchBluetooth, 'bluetooth');
+  const hush = moon(172, 'Do Not Disturb', focus, 'moon');
   const power = moon(212, 'Power', (e) => { leaving = !leaving; render(); if (!e.detail) (leaving ? words.firstChild : power.at).focus({ preventScroll: true }); }, 'power');
-  const shade = moon(-134, 'Dark mode', () => does.dark(), 'shade', 'half');
-  const brighter = moon(-173, 'Brighter', () => does.brighter(), 'sun'), dimmer = moon(-212, 'Dimmer', () => does.dimmer(), 'dim');
+  const shade = moon(-132, 'Dark mode', () => does.dark(), 'shade', 'half');
+  const brighter = moon(-172, 'Brighter', () => does.brighter(), 'sun'), dimmer = moon(-212, 'Dimmer', () => does.dimmer(), 'dim');
 
   const off = (what, name) => () => ask({ title: `${what} this Mac?`, text: 'Your apps close first, and ask you to save what’s open.', yes: what, run: () => { show(false); quietly(name); } });
   // What a search for one of these does. Leaving always asks first.
@@ -303,7 +305,7 @@ export function createControls({ opened = () => {} } = {}) {
     const nothing = !state.system, heard = !v ? 'none' : v.muted || !v.level ? 'silent' : v.level < 50 ? 'wave1' : 'wave2';
 
     redraw(speaker, heard, () => icon('speaker', ...{ none: [], silent: ['silent'], wave1: ['wave1'], wave2: ['wave1', 'wave2'] }[heard]));
-    say(level, !v ? '' : v.muted ? 'Muted' : `${v.level}%`);
+    say(level, v ? `${v.level}%` : ''); level.classList.toggle('muted', !!v?.muted);
     mute.set(null, v ? '' : 'Set on speaker', !v ? 'Volume' : v.muted ? 'Unmute' : 'Mute');
     mute.at.classList.toggle('dim', !v); mute.at.ariaDisabled = v ? null : 'true';
     rim.classList.toggle('muted', !v || v.muted); slider.disabled = !v; tip.hidden = !v;
