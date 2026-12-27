@@ -75,13 +75,14 @@ export function reach(share) { let a = 0, b = 1; for (let i = 0; i < 30; i++) { 
 const FRESH = 5000; // how often it looks while it's open
 const REST = 150; // ms the pointer is still before it opens, so one passing through opens nothing
 const LINGER = 600; // ms the pointer has been gone before it closes
-const SETTLE = 400; // ms after it opens in which a press was still meant to open it, not for what has just appeared
+const SETTLE = 200; // ms after it opens in which a press was still meant to open it
 
 // opened: told when it opens and closes, so the galaxy can make room.
 export function createControls({ opened = () => {} } = {}) {
   let open = false, dragging = false, question = null, leaving = false;
   let looking, before = null;
-  let held = false; // opened by a press or the keyboard, so it stays until it's dismissed
+  let held = false; // the keyboard is at work in it, so it stays without the pointer
+  let entered = false; // the keyboard has been in it, so it closes when that goes elsewhere
   let spent = false; // closed under the pointer, which has to leave before it opens anything again
   let timer = 0, since = 0;
 
@@ -217,10 +218,8 @@ export function createControls({ opened = () => {} } = {}) {
   }
   const speaker = h('span', { class: 'ball' }), level = h('span', { class: 'level' }), air = h('span', { class: 'ball' });
   const mute = part('bit left', 'Mute', silence, speaker, level);
-  const cell = h('span', { class: 'bit' }), charge = part('bit', 'Battery', null, cell);
+  const cell = h('span', { class: 'bit' }), charge = part('bit about', 'Battery', null, cell);
   const wave = part('bit right', 'Wi-Fi', () => wifi(!now().wifi), air);
-  // It is what the pointer finds first, so it says no more until it's pointed at anew: what is playing comes before that.
-  charge.at.addEventListener('pointerenter', () => charge.at.classList.toggle('first', performance.now() - since < SETTLE));
   const tooth = moon(132, 'Bluetooth', switchBluetooth, 'bluetooth');
   const hush = moon(172, 'Do Not Disturb', focus, 'moon');
   const power = moon(212, 'Power', (e) => { leaving = !leaving; render(); if (!e.detail) (leaving ? words.firstChild : power.at).focus({ preventScroll: true }); }, 'power');
@@ -243,7 +242,11 @@ export function createControls({ opened = () => {} } = {}) {
   // Closed it is one button, over what can be read of it.
   const glance = h('button', { class: 'glance', 'data-key': 'pod', 'aria-controls': 'pod-panel', 'aria-expanded': 'false',
     onmousedown: (e) => e.preventDefault(), // what had the keyboard keeps it
-    onclick: (e) => { hold(); if (!e.detail) (slider.disabled ? again : slider).focus({ preventScroll: true }); } });
+    onclick: (e) => {
+      if (!e.detail) { hold(); (slider.disabled ? again : slider).focus({ preventScroll: true }); return; }
+      if (e.clientX < speaker.getBoundingClientRect().right) silence(); // quiet can't wait for it to open
+      show(true);
+    } });
   const el = h('div', { class: 'pod' }, panel, rim, glance);
 
   /* ---------- opening and closing ---------- */
@@ -263,7 +266,7 @@ export function createControls({ opened = () => {} } = {}) {
         look();
         looking = setInterval(look, FRESH);
       } else {
-        question = null; held = leaving = false; spent = el.matches(':hover');
+        question = null; held = entered = leaving = false; spent = el.matches(':hover');
       }
     }
     render();
@@ -276,11 +279,10 @@ export function createControls({ opened = () => {} } = {}) {
   el.addEventListener('pointerleave', () => { spent = false; clearTimeout(timer); gone(); });
   el.addEventListener('pointerdown', () => { if (!open) clearTimeout(timer); });
   el.addEventListener('click', (e) => {
-    if (!e.detail || !open || performance.now() - since > SETTLE) return;
+    if (!e.detail || !open || performance.now() - since > SETTLE || (e.detail === 1 && speaker.contains(e.target))) return;
     e.stopPropagation();
-    held = true;
   }, true);
-  el.addEventListener('focusout', (e) => { if (open && !question && e.relatedTarget && !el.contains(e.relatedTarget)) show(false); });
+  addEventListener('focusin', (e) => { if (!open) return; if (el.contains(e.target)) entered = true; else if (entered && !question) show(false); });
   // The arrow keys belong to what's in here while it has the keyboard, not to the orbit.
   el.addEventListener('keydown', (e) => { if (!open) return; held = true; if (/^Arrow/.test(e.key)) e.stopPropagation(); });
   const drop = () => { if (dragging) { dragging = false; gone(); } };

@@ -61,8 +61,10 @@ const uses = {
     assert.equal(await opened(), 1, 'coming back did not keep it open');
     await p.mouse.move(980, 500, { steps: 4 }); await wait(1000);
     assert.equal(await opened(), 0, 'it stayed when the pointer had gone');
-    await p.mouse.click(720, 850); await p.mouse.move(980, 500); await wait(1200);
-    assert.equal(await opened(), 1, 'pressed, it did not stay');
+    await p.mouse.click(720, 850); await wait(300);
+    assert.equal(await opened(), 1, 'a press did not open it');
+    await p.mouse.move(980, 500); await wait(1200);
+    assert.equal(await opened(), 0, 'pressed, it stayed when the pointer had gone');
   },
   async 'opening moves nothing that was there, and a press meant to open it changes nothing'({ wait, p }) {
     const at = () => p.evaluate(() => ['.pod-rim', '.pod-rim i', '.level', '.i-charge'].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.x, b.y].map(Math.round); }));
@@ -74,6 +76,35 @@ const uses = {
     assert.deepEqual(await at(), was);
     await p.mouse.down(); await p.mouse.up(); await wait(200);
     assert.equal(await wifi(), false);
+  },
+  async 'the first press on a control counts, and the speaker does not even wait for it to open'({ wait, p }) {
+    const now = () => p.evaluate(async () => { const s = (await import('/state.js')).state.system; return [s.wifi, s.volume.muted]; });
+    const middle = async (at) => { const b = await p.locator(at).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const wifi = await middle('.bit.right .ball'), speaker = await middle('.bit.left .ball');
+    await p.mouse.move(...wifi, { steps: 5 }); await wait(500); await p.mouse.down(); await p.mouse.up(); await wait(200);
+    assert.deepEqual(await now(), [false, false], 'half a second after arriving, the press was lost');
+    await p.mouse.move(980, 500); await wait(1200);
+    await p.mouse.click(...speaker); await wait(200);
+    assert.deepEqual(await now(), [false, true], 'a press on the closed speaker did not mute');
+    await p.mouse.move(980, 500); await wait(1200);
+    await p.mouse.dblclick(...speaker); await wait(200);
+    assert.deepEqual(await now(), [false, false], 'pressed twice at once, it counted twice');
+  },
+  async 'only one name shows at a time, the pointer’s before the keyboard’s, and the battery says how long it lasts at once'({ key, wait, p }) {
+    const names = () => p.evaluate(() => [...document.querySelectorAll('.pod-name, .music > :not(.two)')].filter((x) => !x.hidden && getComputedStyle(x).opacity > 0.05).map((x) => x.textContent.trim()));
+    await p.mouse.move(720, 850, { steps: 4 }); await wait(900);
+    assert.deepEqual(await names(), ['Clair de lune', 'Battery 4 hr 10 min left']);
+    await p.click('.moon[aria-label^=Bluetooth]'); await wait(400); await key('Escape'); await wait(400);
+    await p.mouse.move(720, 842, { steps: 4 }); await wait(500);
+    assert.ok((await names()).every((n) => !/Bluetooth/.test(n)), (await names()).join(', '));
+    await p.mouse.move(607, 842, { steps: 4 }); await wait(500);
+    assert.deepEqual(await names(), ['Mute']);
+  },
+  async 'the controls close when the keyboard leaves them'({ key, wait, p }) {
+    await p.focus('.pod .glance'); await key('Enter'); await wait(300);
+    for (let i = 0; i < 15 && !await p.evaluate(() => document.activeElement.matches('.ask')); i++) await key('Tab');
+    await wait(400);
+    assert.equal(await p.locator('.pod.open').count(), 0);
   },
   async 'the volume can be dragged and scrolled where it is, closed, opening or open'({ level, wait, p, at }) {
     const knob = await p.locator('.pod-rim i').boundingBox(), x = knob.x + knob.width / 2, y = knob.y + knob.height / 2;

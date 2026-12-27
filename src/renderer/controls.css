@@ -11,7 +11,7 @@
 .pod.asks :is(.all *, .pod-grab) { pointer-events: none; }
 
 /* The arc: a thin line, bright as far as the volume goes, with a star where it ends. It never moves. */
-.pod-rim { position: absolute; left: 50%; bottom: calc(var(--u) * 67); width: calc(var(--u) * 200); height: calc(var(--u) * 9); margin-left: calc(var(--u) * -100); transition: opacity .2s; }
+.pod-rim { position: absolute; left: 50%; bottom: calc(var(--u) * 69); width: calc(var(--u) * 200); height: calc(var(--u) * 9); margin-left: calc(var(--u) * -100); transition: opacity .2s; }
 .pod-rim > svg { width: 100%; height: 100%; }
 .pod-rim path { vector-effect: non-scaling-stroke; transition: stroke .2s; }
 .pod-track { stroke: #6a6a6a; stroke-width: calc(var(--u) * 1.25); }
@@ -24,7 +24,7 @@
 .pod-rim.muted i { background: #8a8a8a; box-shadow: 0 0 0 calc(var(--u) * 2.5) #000; }
 .pod.asks .pod-rim { opacity: 0; }
 /* The slider itself is for the keyboard and for screen readers. */
-.pod input { position: absolute; left: calc(50% - var(--u) * 100); bottom: calc(var(--u) * 67); width: calc(var(--u) * 200); margin: 0; opacity: 0; pointer-events: none; }
+.pod input { position: absolute; left: calc(50% - var(--u) * 100); bottom: calc(var(--u) * 69); width: calc(var(--u) * 200); margin: 0; opacity: 0; pointer-events: none; }
 .pod:has(input:focus-visible) .pod-rim i { outline: calc(var(--u) * 1.5) solid #fff; outline-offset: calc(var(--u) * 3); }
 
 /* Under it, open or not: the speaker at one foot, Wi-Fi at the other, and the battery in the middle. */
@@ -37,6 +37,8 @@
 .pod .bit { display: flex; align-items: center; gap: calc(var(--u) * 5); font-weight: 600; white-space: nowrap; }
 .pod .bit.left { grid-column: 1; justify-self: start; gap: calc(var(--u) * 3); }
 .pod .bit.right { grid-column: 3; justify-self: end; }
+/* It is only there to be read, and it isn't how loud the arc is. */
+.pod .bit.about { color: #c8c8c8; font-weight: 440; }
 .pod .bit.dim .ball { opacity: .45; }
 /* The arc shows how loud it is. The number is there for whoever is changing it, so at rest only the battery has one. */
 .level { opacity: 0; transition: opacity .16s; }
@@ -61,8 +63,7 @@
 .pod.open [aria-pressed=true] .ball { background: #fff; color: #000; }
 
 /* The rest unfolds from the ends of the arc, in line with what is under it, each a little after the one inside it. */
-.moon { position: absolute; left: calc(50% + var(--u) * var(--x)); bottom: calc(var(--u) * 14); margin: calc(var(--u) * -19); padding: calc(var(--u) * 4); opacity: 0; visibility: hidden; transform: translate(calc(var(--u) * var(--from)), calc(var(--u) * -20)) scale(.3); transition: transform .2s ease-in, opacity .14s, visibility 0s .2s; }
-.moon .ball { width: calc(var(--u) * 30); height: calc(var(--u) * 30); }
+.moon { position: absolute; left: calc(50% + var(--u) * var(--x)); bottom: calc(var(--u) * 14); margin: calc(var(--u) * -19); padding: calc(var(--u) * 5); opacity: 0; visibility: hidden; transform: translate(calc(var(--u) * var(--from)), calc(var(--u) * -20)) scale(.3); transition: transform .2s ease-in, opacity .14s, visibility 0s .2s; }
 .pod.open .moon { opacity: 1; visibility: visible; transform: none; transition: transform .38s cubic-bezier(.2, 1.1, .4, 1) calc(var(--after) * 45ms), opacity .2s calc(var(--after) * 45ms); }
 .moon:disabled { pointer-events: none; }
 .moon:disabled .ball { opacity: .45; }
@@ -71,14 +72,18 @@
 
 /* What is pointed at says its name right under itself, clear of what moves the song, and the song's own words give way:
    there is only ever one thing to read down here. */
-.pod-name { position: absolute; max-width: calc(var(--u) * 180); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #b4b4b4; font-size: calc(var(--u) * 15); font-weight: 440; line-height: calc(var(--u) * 28); opacity: 0; pointer-events: none; transition: opacity .16s; }
+.pod-name { position: absolute; max-width: calc(var(--u) * 180); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #b4b4b4; font-size: calc(var(--u) * 15); font-weight: 440; line-height: calc(var(--u) * 28); opacity: 0; pointer-events: none; transition: opacity .06s; }
 .bit .pod-name { left: calc(var(--u) * 166); bottom: calc(var(--u) * -28); }
 .bit.left .pod-name { left: auto; right: calc(var(--u) * 166); }
 .moon .pod-name { left: 50%; bottom: calc(var(--u) * -23); transform: translateX(max(-50%, var(--u) * (60 - var(--x)))); }
 .moon.left .pod-name { transform: translateX(min(-50%, -100% - var(--u) * (60 + var(--x)))); }
 .pod-name b { color: #fff; font-weight: 640; }
-.pod.open:not(.leaving) :is(:hover, :focus-visible):not(.first) > .pod-name { opacity: 1; }
-.all:has(> :is(.bit, .moon):is(:hover, :focus-visible):not(.first)) > .music > :not(.two) { opacity: 0; }
+.pod.open:not(.leaving) :is(:hover, :focus-visible) > .pod-name { opacity: 1; transition: opacity .16s .05s; }
+.all:has(> :hover > .pod-name) > :not(:hover) > .pod-name { opacity: 0; } /* the pointer comes before the keyboard */
+/* The battery is what the pointer finds first, so its words leave the title be and only take the place of who it's by. */
+.all:has(> :is(.bit, .moon):is(:hover, :focus-visible)) > .music > :not(.two, b),
+.all:has(> :is(.bit:not(.about), .moon):is(:hover, :focus-visible)) > .music > b,
+.all:has(> .about:hover) > .music:has(.two[hidden]) > b { opacity: 0; }
 
 /* Along the bottom: what is playing, or the ways of leaving. */
 .pod-foot { position: absolute; left: 50%; bottom: calc(var(--u) * -28); width: calc(var(--u) * 480); height: calc(var(--u) * 28); margin-left: calc(var(--u) * -240); display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 12); opacity: 0; visibility: hidden; translate: 0 calc(var(--u) * -8); transition: opacity .14s, translate .2s, visibility 0s .2s; }
