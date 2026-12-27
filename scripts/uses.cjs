@@ -100,6 +100,19 @@ const uses = {
     await p.mouse.move(607, 842, { steps: 4 }); await wait(500);
     assert.deepEqual(await names(), ['Mute']);
   },
+  async 'pressing Cancel twice changes nothing'({ wait, p }) {
+    const now = () => p.evaluate(async () => { const s = (await import('/state.js')).state.system; return [s.wifi, s.bluetooth.on, s.focus]; });
+    const was = await now();
+    await p.mouse.move(720, 850, { steps: 4 }); await wait(500);
+    await p.click('.moon[aria-label^=Bluetooth]'); await wait(400);
+    const b = await p.locator('.pod .pill', { hasText: 'Cancel' }).boundingBox();
+    for (const x of [0.2, 0.5, 0.8]) {
+      await p.mouse.dblclick(b.x + b.width * x, b.y + b.height / 2); await wait(400);
+      assert.equal(await p.locator('.pod.asks').count(), 0);
+      await p.click('.moon[aria-label^=Bluetooth]'); await wait(400);
+    }
+    assert.deepEqual(await now(), was);
+  },
   async 'the controls close when the keyboard leaves them'({ key, wait, p }) {
     await p.focus('.pod .glance'); await key('Enter'); await wait(300);
     for (let i = 0; i < 15 && !await p.evaluate(() => document.activeElement.matches('.ask')); i++) await key('Tab');

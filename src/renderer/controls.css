@@ -39,6 +39,7 @@
 .pod .bit.right { grid-column: 3; justify-self: end; }
 /* It is only there to be read, and it isn't how loud the arc is. */
 .pod .bit.about { color: #c8c8c8; font-weight: 440; }
+.pod .bit.low { color: #fff; font-weight: 600; }
 .pod .bit.dim .ball { opacity: .45; }
 /* The arc shows how loud it is. The number is there for whoever is changing it, so at rest only the battery has one. */
 .level { opacity: 0; transition: opacity .16s; }

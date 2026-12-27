@@ -75,7 +75,7 @@ export function reach(share) { let a = 0, b = 1; for (let i = 0; i < 30; i++) { 
 const FRESH = 5000; // how often it looks while it's open
 const REST = 150; // ms the pointer is still before it opens, so one passing through opens nothing
 const LINGER = 600; // ms the pointer has been gone before it closes
-const SETTLE = 200; // ms after it opens in which a press was still meant to open it
+const SETTLE = 200; // ms after it opens in which a press was still meant to open it, not for what is there
 
 // opened: told when it opens and closes, so the galaxy can make room.
 export function createControls({ opened = () => {} } = {}) {
@@ -126,7 +126,7 @@ export function createControls({ opened = () => {} } = {}) {
     if (!b || asked.has('bluetooth')) return;
     const flip = () => bluetooth({ on: !b.on, connected: [] });
     const hands = b.on ? b.connected.filter((d) => /keyboard|mouse|trackpad/i.test(`${d.kind} ${d.name}`)).map((d) => d.name) : [];
-    if (hands.length) ask({ title: 'Turn off Bluetooth?', text: `${hands.join(' and ')} will stop working until you turn it back on.`, yes: 'Turn off', run: flip });
+    if (hands.length) ask({ title: 'Turn off Bluetooth?', text: `${new Intl.ListFormat('en-GB').format(hands)} will stop working until you turn it back on.`, yes: 'Turn off', run: flip });
     else flip();
   }
   async function focus() {
@@ -150,6 +150,7 @@ export function createControls({ opened = () => {} } = {}) {
   function answer(ok) {
     const q = question;
     question = null;
+    since = performance.now(); // the switches come back under the pointer: a second press isn't for them
     render();
     q.from?.focus({ preventScroll: true });
     if (ok) q.run();
@@ -335,6 +336,7 @@ export function createControls({ opened = () => {} } = {}) {
       if (!b.charging) cell.querySelector('.i-charge').style.transform = `scaleX(${Math.max(0.06, b.percent / 100)})`;
       say(cell.lastChild, `${b.percent}%`);
       charge.set(null, batteryLine(b) || `${b.percent}%`);
+      charge.at.classList.toggle('low', b.percent <= 10 && !b.charging);
     }
     glance.setAttribute('aria-label', ['Controls', v && (v.muted ? 'Sound is off' : `Volume ${v.level}%`), s.wifi != null && `Wi-Fi ${s.wifi ? 'on' : 'off'}`, b && `Battery ${b.percent}%`].filter(Boolean).join('. '));
 
